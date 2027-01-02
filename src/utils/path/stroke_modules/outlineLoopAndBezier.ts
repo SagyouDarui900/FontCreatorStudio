@@ -32,6 +32,74 @@ export interface BuildCappedStrokeLoopParams {
   customPreset?: Partial<UserPenPreset>;
 }
 
+function segmentIntersection2D(a: Point, b: Point, c: Point, d: Point): Point | null {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const cdx = d.x - c.x;
+  const cdy = d.y - c.y;
+  const denom = abx * cdy - aby * cdx;
+  if (Math.abs(denom) < 1e-6) return null;
+  const acx = c.x - a.x;
+  const acy = c.y - a.y;
+  const t = (acx * cdy - acy * cdx) / denom;
+  const u = (acx * aby - acy * abx) / denom;
+  if (t > 1e-4 && t < 1 - 1e-4 && u > 1e-4 && u < 1 - 1e-4) {
+    return {
+      x: Number((a.x + t * abx).toFixed(2)),
+      y: Number((a.y + t * aby).toFixed(2)),
+    };
+  }
+  return null;
+}
+
+/**
+ * Collapses small local self-intersection loops (inner-corner bow-ties) on a
+ * single side's offset boundary without distorting large intentional loops.
+ */
+function trimOffsetSideBowTies(pts: Point[], maxWindow: number = 28): Point[] {
+  if (pts.length < 4) return pts;
+  const out = [...pts];
+  let splices = 0;
+  const maxSplices = out.length;
+
+  for (let i = 0; i < out.length - 3 && splices < maxSplices; i++) {
+    const a = out[i];
+    const b = out[i + 1];
+    const minABX = Math.min(a.x, b.x);
+    const maxABX = Math.max(a.x, b.x);
+    const minABY = Math.min(a.y, b.y);
+    const maxABY = Math.max(a.y, b.y);
+
+    const limit = Math.min(out.length - 2, i + maxWindow);
+    for (let j = i + 2; j <= limit; j++) {
+      const c = out[j];
+      const d = out[j + 1];
+      if (
+        maxABX < Math.min(c.x, d.x) ||
+        minABX > Math.max(c.x, d.x) ||
+        maxABY < Math.min(c.y, d.y) ||
+        minABY > Math.max(c.y, d.y)
+      ) {
+        continue;
+      }
+      const hit = segmentIntersection2D(a, b, c, d);
+      if (!hit) continue;
+
+      let bypassedLen = Math.hypot(hit.x - b.x, hit.y - b.y) + Math.hypot(c.x - hit.x, c.y - hit.y);
+      for (let k = i + 1; k < j; k++) {
+        bypassedLen += Math.hypot(out[k + 1].x - out[k].x, out[k + 1].y - out[k].y);
+      }
+      if (bypassedLen <= 220) {
+        out.splice(i + 1, j - i, hit);
+        splices++;
+        i = Math.max(-1, i - 1);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Adaptively sample left/right offset boundaries, simplify with RDP, and
  * assemble a closed outline loop with start and end caps.
@@ -105,12 +173,14 @@ export function buildCappedStrokeLoop(params: BuildCappedStrokeLoopParams): Poin
   }
 
   // 10. Assemble Closed Loop with Caps
-  const cleanRight = sampleRight.length > 4
-    ? simplifyPointsRDP(sampleRight.map((s) => s.pt), 0.45)
-    : sampleRight.map((s) => s.pt);
-  const cleanLeft = sampleLeft.length > 4
-    ? simplifyPointsRDP(sampleLeft.map((s) => s.pt), 0.45)
-    : sampleLeft.map((s) => s.pt);
+  const cleanRightPts = trimOffsetSideBowTies(sampleRight.map((s) => s.pt));
+  const cleanLeftPts = trimOffsetSideBowTies(sampleLeft.map((s) => s.pt));
+  const cleanRight = cleanRightPts.length > 4
+    ? simplifyPointsRDP(cleanRightPts, 0.45)
+    : cleanRightPts;
+  const cleanLeft = cleanLeftPts.length > 4
+    ? simplifyPointsRDP(cleanLeftPts, 0.45)
+    : cleanLeftPts;
 
   const loopPoints: Point[] = [];
 

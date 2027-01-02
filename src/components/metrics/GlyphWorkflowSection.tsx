@@ -42,15 +42,23 @@ export const GlyphWorkflowSection: React.FC<GlyphWorkflowSectionProps> = React.m
   const prevUnicodeRef = useRef<number>(selectedUnicode);
   const isNotesFocusedRef = useRef(false);
   const noteDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingNoteFlushRef = useRef<(() => void) | null>(null);
+
+  const flushPendingNote = () => {
+    if (noteDebounceTimerRef.current !== null) {
+      clearTimeout(noteDebounceTimerRef.current);
+      noteDebounceTimerRef.current = null;
+    }
+    const flush = pendingNoteFlushRef.current;
+    pendingNoteFlushRef.current = null;
+    flush?.();
+  };
 
   useEffect(() => {
     const unicodeChanged = prevUnicodeRef.current !== selectedUnicode;
     prevUnicodeRef.current = selectedUnicode;
     if (unicodeChanged) {
-      if (noteDebounceTimerRef.current !== null) {
-        clearTimeout(noteDebounceTimerRef.current);
-        noteDebounceTimerRef.current = null;
-      }
+      flushPendingNote();
       setDraftNotes(notes ?? '');
       if (notes?.trim()) {
         setIsNotesOpen(true);
@@ -68,10 +76,7 @@ export const GlyphWorkflowSection: React.FC<GlyphWorkflowSectionProps> = React.m
 
   useEffect(() => {
     return () => {
-      if (noteDebounceTimerRef.current !== null) {
-        clearTimeout(noteDebounceTimerRef.current);
-        noteDebounceTimerRef.current = null;
-      }
+      flushPendingNote();
     };
   }, []);
 
@@ -98,6 +103,7 @@ export const GlyphWorkflowSection: React.FC<GlyphWorkflowSectionProps> = React.m
       clearTimeout(noteDebounceTimerRef.current);
       noteDebounceTimerRef.current = null;
     }
+    pendingNoteFlushRef.current = null;
     if ((notes ?? '') !== value) {
       onChangeGlyphMeta({ notes: value });
     }
@@ -108,9 +114,19 @@ export const GlyphWorkflowSection: React.FC<GlyphWorkflowSectionProps> = React.m
     if (noteDebounceTimerRef.current !== null) {
       clearTimeout(noteDebounceTimerRef.current);
     }
+    const scheduledCallback = onChangeGlyphMeta;
+    const scheduledLocked = isGlyphLocked;
+    const scheduledBase = notes ?? '';
+    pendingNoteFlushRef.current = () => {
+      if (!scheduledLocked && scheduledBase !== nextValue) {
+        scheduledCallback({ notes: nextValue });
+      }
+    };
     noteDebounceTimerRef.current = setTimeout(() => {
       noteDebounceTimerRef.current = null;
-      onChangeGlyphMeta({ notes: nextValue });
+      const flush = pendingNoteFlushRef.current;
+      pendingNoteFlushRef.current = null;
+      flush?.();
     }, 300);
   };
 
@@ -242,7 +258,7 @@ export const GlyphWorkflowSection: React.FC<GlyphWorkflowSectionProps> = React.m
             }}
             placeholder="タグ追加 (例: 要バランス調整)"
             aria-label="グリフタグ入力"
-            className={`flex-1 min-w-0 px-2 py-0.5 rounded-md border text-[10.5px] focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+            className={`flex-1 min-w-0 px-2 py-0.5 rounded-md border text-[10.5px] focus:outline-none focus:ring-1 focus:ring-[var(--fcs-selection-color)] disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           />
           <button
             type="button"
@@ -273,7 +289,7 @@ export const GlyphWorkflowSection: React.FC<GlyphWorkflowSectionProps> = React.m
             }}
             placeholder="調整ポイント・バランス・参考メモ..."
             aria-label="グリフ制作メモ"
-            className={`w-full px-2 py-1.5 rounded-lg border text-[11px] leading-snug resize-y focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+            className={`w-full px-2 py-1.5 rounded-lg border text-[11px] leading-snug resize-y focus:outline-none focus:ring-1 focus:ring-[var(--fcs-selection-color)] disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           />
           {draftNotes !== (notes ?? '') && !isGlyphLocked && (
             <div className="flex justify-end">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { MoveHorizontal } from 'lucide-react';
 import type { GlyphData, PathContour } from '../../types';
+import { isPixelOnlyGlyph } from '../../utils/glyphCompletion';
 import type { ThemeClasses } from '../../utils/theme';
 
 export type MetricsWritingMode = 'horizontal' | 'vertical';
@@ -46,7 +47,6 @@ export const MetricsNumericalTable: React.FC<MetricsNumericalTableProps> = ({
   writingMode,
   selectedIndex,
   setSelectedIndex,
-  isLight,
   themeClasses,
   tableEditCommitKeyRef,
   applyGlyphLsb,
@@ -62,7 +62,9 @@ export const MetricsNumericalTable: React.FC<MetricsNumericalTableProps> = ({
     editKey: string,
     onValid: (val: number, shouldRecord: boolean) => void
   ) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = Number(e.target.value);
+    const raw = e.target.value;
+    if (raw.trim() === '') return;
+    const val = Number(raw);
     if (!Number.isFinite(val)) return;
     const shouldRecord = tableEditCommitKeyRef.current !== editKey;
     tableEditCommitKeyRef.current = editKey;
@@ -73,7 +75,7 @@ export const MetricsNumericalTable: React.FC<MetricsNumericalTableProps> = ({
     <div className={`rounded-xl border overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
       <div className="px-3 py-2 border-b border-stone-200/70 dark:border-stone-800 flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-bold">
-          <MoveHorizontal className="w-4 h-4 text-emerald-500" />
+          <MoveHorizontal className={`w-4 h-4 ${themeClasses.accentText}`} />
           <span>数値メトリクステーブル（{layouts.length} 文字）</span>
         </div>
         <span className={`text-[11px] font-mono ${themeClasses.textMuted}`}>
@@ -101,6 +103,7 @@ export const MetricsNumericalTable: React.FC<MetricsNumericalTableProps> = ({
               const isRowActive = item.index === selectedIndex;
               const missingGlyph = !item.glyph;
               const isLockedGlyph = Boolean(item.glyph?.locked);
+              const isPixelOnly = isPixelOnlyGlyph(item.glyph);
               const glyphInputDisabled = missingGlyph || isLockedGlyph;
               return (
                 <tr
@@ -108,9 +111,7 @@ export const MetricsNumericalTable: React.FC<MetricsNumericalTableProps> = ({
                   onClick={() => setSelectedIndex(item.index)}
                   className={`border-b last:border-b-0 ${themeClasses.border} cursor-pointer transition-colors ${
                     isRowActive
-                      ? isLight
-                        ? 'bg-emerald-50/70'
-                        : 'bg-emerald-950/35'
+                      ? themeClasses.subtoolbarBg
                       : 'hover:bg-stone-500/5'
                   }`}
                 >
@@ -130,7 +131,8 @@ export const MetricsNumericalTable: React.FC<MetricsNumericalTableProps> = ({
                   <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
                     <input
                       type="number"
-                      disabled={glyphInputDisabled}
+                      disabled={glyphInputDisabled || isPixelOnly}
+                      title={isPixelOnly ? 'ドット専用文字のLSBはこのテーブルからは変更できません' : undefined}
                       value={item.effectiveLsb}
                       onFocus={clearCommitKey}
                       onBlur={clearCommitKey}

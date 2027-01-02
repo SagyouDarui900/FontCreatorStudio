@@ -1208,6 +1208,7 @@ describe('low review items (L2, L4, L7, L8, L9, L10, L11, L39, L42)', () => {
         await Promise.resolve();
       });
       expect(latestState!.errorMsg).toBe('プレビュー用フォントの読み込みに失敗しました。');
+      expect(latestState!.fontFamilyName).toBe('CustomTestFont');
     } finally {
       Object.defineProperty(document, 'fonts', { value: origFonts, configurable: true });
     }

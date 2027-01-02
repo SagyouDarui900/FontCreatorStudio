@@ -132,8 +132,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                disabled={isGlyphLocked}
                 onClick={() => onStepAdvance(-10)}
-                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 title="10px 減らす"
               >
                 -
@@ -153,15 +154,15 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                     } else if (e.key === 'Escape') {
                       setAdvDraft(String(effectiveAdv));
                       e.currentTarget.blur();
-                    } else if (e.key === 'ArrowUp') {
+                    } else if (e.key === 'ArrowUp' && !isGlyphLocked) {
                       e.preventDefault();
                       onStepAdvance(e.shiftKey ? 50 : 10);
-                    } else if (e.key === 'ArrowDown') {
+                    } else if (e.key === 'ArrowDown' && !isGlyphLocked) {
                       e.preventDefault();
                       onStepAdvance(e.shiftKey ? -50 : -10);
                     }
                   }}
-                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-8 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-8 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-[var(--fcs-selection-color)]/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                 />
                 <span className={`absolute right-2 text-[10px] font-mono pointer-events-none font-bold ${themeClasses.textMuted}`}>
                   px
@@ -169,8 +170,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
               </div>
               <button
                 type="button"
+                disabled={isGlyphLocked}
                 onClick={() => onStepAdvance(10)}
-                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 title="10px 増やす"
               >
                 +
@@ -183,8 +185,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                 <button
                   key={step}
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={() => onStepAdvance(step)}
-                  className={`py-1 rounded-md border text-[11px] font-mono tabular-nums font-bold text-center transition-colors active:scale-95 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                  className={`py-1 rounded-md border text-[11px] font-mono tabular-nums font-bold text-center transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 >
                   {step > 0 ? `+${step}` : `${step}`}
                 </button>
@@ -203,8 +206,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                 <button
                   key={p.val}
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={() => onSetAdvancePreset(p.val)}
-                  className={`px-2 py-1 rounded-md border text-[10.5px] font-bold transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded-md border text-[10.5px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                     effectiveAdv === p.val
                       ? `${themeClasses.activeTool} border`
                       : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
@@ -233,8 +237,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                disabled={isGlyphLocked}
                 onClick={() => onStepLsb(-5)}
-                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 title="5px 減らす"
               >
                 -
@@ -254,15 +259,15 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                     } else if (e.key === 'Escape') {
                       setLsbDraft(String(effectiveLsb));
                       e.currentTarget.blur();
-                    } else if (e.key === 'ArrowUp') {
+                    } else if (e.key === 'ArrowUp' && !isGlyphLocked) {
                       e.preventDefault();
                       onStepLsb(e.shiftKey ? 20 : 5);
-                    } else if (e.key === 'ArrowDown') {
+                    } else if (e.key === 'ArrowDown' && !isGlyphLocked) {
                       e.preventDefault();
                       onStepLsb(e.shiftKey ? -20 : -5);
                     }
                   }}
-                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-8 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-8 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-[var(--fcs-selection-color)]/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                 />
                 <span className={`absolute right-2 text-[10px] font-mono pointer-events-none font-bold ${themeClasses.textMuted}`}>
                   px
@@ -270,8 +275,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
               </div>
               <button
                 type="button"
+                disabled={isGlyphLocked}
                 onClick={() => onStepLsb(5)}
-                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                className={`w-9 h-9 rounded-lg border text-sm font-bold flex items-center justify-center transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 title="5px 増やす"
               >
                 +
@@ -284,8 +290,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                 <button
                   key={step}
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={() => onStepLsb(step)}
-                  className={`py-1 rounded-md border text-[11px] font-mono tabular-nums font-bold text-center transition-colors active:scale-95 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                  className={`py-1 rounded-md border text-[11px] font-mono tabular-nums font-bold text-center transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 >
                   {step > 0 ? `+${step}` : `${step}`}
                 </button>
@@ -303,8 +310,9 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                 <button
                   key={p.val}
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={() => onSetLsbPreset(p.val)}
-                  className={`px-2 py-1 rounded-md border text-[10.5px] font-bold transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded-md border text-[10.5px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                     effectiveLsb === p.val
                       ? `${themeClasses.activeTool} border`
                       : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
@@ -460,7 +468,7 @@ const RsbMarginBalanceCard: React.FC<RsbMarginBalanceCardProps> = ({
                   applyRsbValue(actualRsb - (e.shiftKey ? 20 : 5));
                 }
               }}
-              className={`w-full min-h-[30px] sm:min-h-0 border rounded px-1.5 py-0.5 pr-7 text-sm font-mono tabular-nums font-bold focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.accentText}`}
+              className={`w-full min-h-[30px] sm:min-h-0 border rounded px-1.5 py-0.5 pr-7 text-sm font-mono tabular-nums font-bold focus:outline-hidden focus:ring-1 focus:ring-[var(--fcs-selection-color)]/40 ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.accentText}`}
             />
             <span className={`absolute right-1.5 text-[10px] font-mono pointer-events-none ${themeClasses.textMuted}`}>
               px
@@ -472,8 +480,9 @@ const RsbMarginBalanceCard: React.FC<RsbMarginBalanceCardProps> = ({
       {/* 1-Tap Horizontal Center Button */}
       <button
         type="button"
+        disabled={isGlyphLocked}
         onClick={onCenterWithinAdvance}
-        className={`w-full min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 border transition-colors active:scale-95 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+        className={`w-full min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 border transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
         title="送り幅の中で文字を左右中央にセンタリングして余白を均等化"
       >
         <MoveHorizontal className="w-3.5 h-3.5" />

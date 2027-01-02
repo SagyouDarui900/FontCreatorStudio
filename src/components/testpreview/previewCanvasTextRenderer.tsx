@@ -14,7 +14,9 @@ export function buildFontFeatureSettings(
 ): string {
   const ot = openTypeFeatures;
   const otEnabled = ot?.enabled !== false;
-  const features = ['"kern" 1', '"liga" 1', '"dlig" 1'];
+  const features = otEnabled
+    ? ['"kern" 1', '"liga" 1', '"dlig" 1']
+    : ['"kern" 0', '"liga" 0', '"dlig" 0'];
   if (otEnabled) {
     if ((ot?.ligatures || []).some((l) => l.enabled && l.type === 'rlig')) {
       features.push('"rlig" 1');
@@ -310,16 +312,12 @@ export function renderPreviewTextLines(params: PreviewTextRenderParams): React.R
             onMouseLeave={() => setHoveredGlyphInfo(null)}
             className={`inline-flex items-center justify-center relative border border-dashed transition-colors cursor-pointer select-none ${
               isSelected
-                ? 'ring-2 ring-emerald-500 bg-emerald-500/25 border-emerald-500 text-emerald-950 dark:text-emerald-100 z-10'
+                ? 'ring-2 ring-[var(--fcs-selection-color)] bg-[color-mix(in_srgb,var(--fcs-selection-color)_22%,transparent)] border-[var(--fcs-selection-color)] text-[var(--fcs-text)] z-10'
                 : !metric
-                ? isLight
-                  ? 'border-stone-400/50 bg-stone-100/40 text-stone-500 hover:border-emerald-500/60 hover:bg-emerald-50/20'
-                  : 'border-stone-600/50 bg-stone-900/40 text-stone-400 hover:border-emerald-400/60 hover:bg-emerald-950/20'
+                ? 'border-[var(--fcs-border-strong)] bg-[color-mix(in_srgb,var(--fcs-text)_6%,transparent)] text-[var(--fcs-text-muted)] hover:border-[var(--fcs-selection-color)] hover:bg-[color-mix(in_srgb,var(--fcs-selection-color)_10%,transparent)]'
                 : metric && Math.abs(metric.diff) > GLYPH_MARGIN_BALANCE_THRESHOLD && !autoBalanceMargins
                 ? 'border-amber-500 bg-amber-500/10 hover:bg-amber-500/25'
-                : isLight
-                ? 'border-emerald-500/40 bg-emerald-50/25 hover:bg-emerald-100/60 hover:border-emerald-500'
-                : 'border-emerald-400/40 bg-emerald-950/25 hover:bg-emerald-900/60 hover:border-emerald-400'
+                : 'border-[color-mix(in_srgb,var(--fcs-selection-color)_45%,transparent)] bg-[color-mix(in_srgb,var(--fcs-selection-color)_6%,transparent)] hover:bg-[color-mix(in_srgb,var(--fcs-selection-color)_16%,transparent)] hover:border-[var(--fcs-selection-color)]'
             }`}
             style={{
               width: writingMode === 'vertical' ? '1em' : `${advEm}em`,
@@ -329,7 +327,6 @@ export function renderPreviewTextLines(params: PreviewTextRenderParams): React.R
               lineHeight: '1em',
               textAlign: 'center',
               boxSizing: 'border-box',
-              ...mixedStyle,
               transform: hasCustomTransform
                 ? `translate(${adjustDx * effectiveOffsetScale}px, ${-adjustDy * effectiveOffsetScale}px) scale(${adjustScaleX / 100}, ${adjustScaleY / 100})`
                 : undefined,
@@ -345,9 +342,9 @@ export function renderPreviewTextLines(params: PreviewTextRenderParams): React.R
                 : `「${ch}」 (自作グリフ / 送り幅:${metric.adv} 左余白:${metric.lsb} 右余白:${metric.rsb} 差:${metric.diff > 0 ? '+' : ''}${metric.diff}${metricNote})`
             }
           >
-            <span className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-px bg-emerald-500/25 pointer-events-none" />
-            <span className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-px bg-emerald-500/25 pointer-events-none" />
-            {ch}
+            <span className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-px bg-current opacity-15 pointer-events-none" />
+            <span className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-px bg-current opacity-15 pointer-events-none" />
+            {mixedStyle ? <span style={mixedStyle}>{ch}</span> : ch}
           </span>
         );
       } else {
@@ -374,13 +371,14 @@ export function renderPreviewTextLines(params: PreviewTextRenderParams): React.R
             onMouseLeave={() => setHoveredGlyphInfo(null)}
             className={`${hasCustomTransform ? 'inline-block ' : 'inline '}relative transition-colors cursor-pointer select-none rounded ${
               isSelected
-                ? 'ring-2 ring-emerald-500 bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 z-10'
+                ? 'ring-2 ring-[var(--fcs-selection-color)] bg-[color-mix(in_srgb,var(--fcs-selection-color)_20%,transparent)] text-[var(--fcs-text)] z-10'
                 : !metric
-                ? 'hover:bg-stone-500/15 hover:ring-1 hover:ring-stone-400/60'
-                : 'hover:bg-emerald-500/15 hover:ring-1 hover:ring-emerald-400/80'
+                ? 'hover:bg-[color-mix(in_srgb,var(--fcs-text)_10%,transparent)] hover:ring-1 hover:ring-[var(--fcs-border-strong)]'
+                : 'hover:bg-[color-mix(in_srgb,var(--fcs-selection-color)_14%,transparent)] hover:ring-1 hover:ring-[color-mix(in_srgb,var(--fcs-selection-color)_70%,transparent)]'
             }`}
             style={{
               ...mixedStyle,
+              verticalAlign: hasCustomTransform ? 'baseline' : undefined,
               transform: hasCustomTransform
                 ? `translate(${adjustDx * effectiveOffsetScale}px, ${-adjustDy * effectiveOffsetScale}px) scale(${adjustScaleX / 100}, ${adjustScaleY / 100})`
                 : undefined,

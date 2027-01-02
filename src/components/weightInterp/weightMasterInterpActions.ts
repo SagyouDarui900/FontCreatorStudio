@@ -39,7 +39,7 @@ export function executeAutoAlignMasterB(params: {
   onCommitHistory?.(masterBUnicode);
   setProject((prev) => {
     const target = prev.glyphs[masterBUnicode];
-    if (!target) return prev;
+    if (!target || target.locked) return prev;
     return {
       ...prev,
       glyphs: {
@@ -49,6 +49,7 @@ export function executeAutoAlignMasterB(params: {
           contours: aligned,
           pixelData: undefined,
           vectorContoursBackup: undefined,
+          componentRefs: undefined,
           modified: true,
         },
       },
@@ -120,7 +121,9 @@ export function executeApplyMasterInterp(params: {
 
     const interpBbox = getContoursBoundingBox(masterInterpContours);
     const computedLsb =
-      Number.isFinite(interpBbox.minX) && interpBbox.width > 0 ? Math.round(interpBbox.minX) : Math.round(upm * 0.05);
+      Number.isFinite(interpBbox.minX) && (interpBbox.width > 0 || interpBbox.height > 0)
+        ? Math.round(interpBbox.minX)
+        : Math.round(upm * 0.05);
     const advA = glyphA?.advanceWidth && glyphA.advanceWidth > 0 ? glyphA.advanceWidth : upm;
     const advB = glyphB?.advanceWidth && glyphB.advanceWidth > 0 ? glyphB.advanceWidth : upm;
     const interpAdvance = Math.max(1, Math.round(advA * (1 - interpFactor) + advB * interpFactor));
@@ -128,7 +131,7 @@ export function executeApplyMasterInterp(params: {
 
     setProject((prev) => {
       const existing = prev.ivsVariants?.[activeIvsKey];
-      if (!existing) return prev;
+      if (!existing || existing.glyph.locked) return prev;
       return {
         ...prev,
         ivsVariants: {
@@ -142,6 +145,7 @@ export function executeApplyMasterInterp(params: {
               lsb: computedLsb,
               pixelData: undefined,
               vectorContoursBackup: undefined,
+              componentRefs: undefined,
               modified: true,
             },
             updatedAt: now,
@@ -169,33 +173,40 @@ export function executeApplyMasterInterp(params: {
 
   const interpBbox = getContoursBoundingBox(masterInterpContours);
   const computedLsb =
-    Number.isFinite(interpBbox.minX) && interpBbox.width > 0 ? Math.round(interpBbox.minX) : Math.round(upm * 0.05);
+    Number.isFinite(interpBbox.minX) && (interpBbox.width > 0 || interpBbox.height > 0)
+      ? Math.round(interpBbox.minX)
+      : Math.round(upm * 0.05);
   const advA = glyphA?.advanceWidth && glyphA.advanceWidth > 0 ? glyphA.advanceWidth : upm;
   const advB = glyphB?.advanceWidth && glyphB.advanceWidth > 0 ? glyphB.advanceWidth : upm;
   const interpAdvance = Math.max(1, Math.round(advA * (1 - interpFactor) + advB * interpFactor));
 
-  setProject((prev) => ({
-    ...prev,
-    glyphs: {
-      ...prev.glyphs,
-      [selectedUnicode]: {
-        ...(prev.glyphs[selectedUnicode] || {
-          unicode: selectedUnicode,
-          char: String.fromCodePoint(selectedUnicode),
-          name: `uni${selectedUnicode.toString(16).toUpperCase()}`,
+  setProject((prev) => {
+    const existingGlyph = prev.glyphs[selectedUnicode];
+    if (existingGlyph?.locked) return prev;
+    return {
+      ...prev,
+      glyphs: {
+        ...prev.glyphs,
+        [selectedUnicode]: {
+          ...(existingGlyph || {
+            unicode: selectedUnicode,
+            char: String.fromCodePoint(selectedUnicode),
+            name: `uni${selectedUnicode.toString(16).toUpperCase()}`,
+            advanceWidth: interpAdvance,
+            lsb: computedLsb,
+          }),
+          contours: masterInterpContours,
           advanceWidth: interpAdvance,
           lsb: computedLsb,
-        }),
-        contours: masterInterpContours,
-        advanceWidth: interpAdvance,
-        lsb: computedLsb,
-        pixelData: undefined,
-        vectorContoursBackup: undefined,
-        modified: true,
+          pixelData: undefined,
+          vectorContoursBackup: undefined,
+          componentRefs: undefined,
+          modified: true,
+        },
       },
-    },
-    updatedAt: Date.now(),
-  }));
+      updatedAt: Date.now(),
+    };
+  });
 
   onMetricsChanged?.('palt');
 

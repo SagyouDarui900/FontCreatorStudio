@@ -6,13 +6,14 @@ import {
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { parseKerningPairKey } from '../../utils/font/validation';
 import { codePairKey } from '../../utils/kerningPairs';
-import { findPairKeyInMap, formatKerningPairKey } from './kerningModalHelpers';
+import { findPairKeyInMap, formatKerningPairKey, stripMatchingKerningPairKeys } from './kerningModalHelpers';
 
 export interface ComputeAutoKernResult {
   status: 'insufficient_glyphs' | 'no_changes' | 'ok';
   autoKernedCount: number;
   skippedExistingCount: number;
   kerningPatch: Record<string, number>;
+  removedAliasKeys?: string[];
   writtenValues: Map<string, number>;
 }
 
@@ -100,7 +101,7 @@ export function computeAutoKernAllPairs(params: {
 
     const leftGlyph = project.glyphs[cand.leftCode];
     const rightGlyph = project.glyphs[cand.rightCode];
-    if (!leftGlyph || !rightGlyph) continue;
+    if (!isGlyphCompleted(leftGlyph) || !isGlyphCompleted(rightGlyph)) continue;
 
     const rawOffset = calculateAutoKernOffset(
       leftGlyph,
@@ -118,6 +119,7 @@ export function computeAutoKernAllPairs(params: {
           ? classKerningByCodePair.get(cpKey)
           : undefined;
     if (offset !== 0 || (autoKernOverwrite && prevVal !== undefined && prevVal !== 0)) {
+      stripMatchingKerningPairKeys(nextKerning, cand.leftCode, cand.rightCode);
       nextKerning[cand.preferredKey] = offset;
       writtenValues.set(cpKey, offset);
       autoKernedCount++;
@@ -140,12 +142,19 @@ export function computeAutoKernAllPairs(params: {
       kerningPatch[key] = value;
     }
   }
+  const removedAliasKeys: string[] = [];
+  for (const existingKey of Object.keys(project.kerning || {})) {
+    if (!Object.prototype.hasOwnProperty.call(nextKerning, existingKey)) {
+      removedAliasKeys.push(existingKey);
+    }
+  }
 
   return {
     status: 'ok',
     autoKernedCount,
     skippedExistingCount,
     kerningPatch,
+    removedAliasKeys,
     writtenValues,
   };
 }

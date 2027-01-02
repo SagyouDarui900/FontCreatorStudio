@@ -13,6 +13,8 @@ interface FontInfoBasicTabProps {
   handleNonUpmFormDataChange: React.Dispatch<React.SetStateAction<FontMetadata>>;
   familyNameInputRef: React.RefObject<HTMLInputElement | null>;
   styleNameInputRef: React.RefObject<HTMLInputElement | null>;
+  ascenderInputRef?: React.RefObject<HTMLInputElement | null>;
+  descenderInputRef?: React.RefObject<HTMLInputElement | null>;
   glyphCount: number;
   ivsCount: number;
   internalGlyphCount: number;
@@ -31,6 +33,8 @@ export const FontInfoBasicTab: React.FC<FontInfoBasicTabProps> = ({
   handleNonUpmFormDataChange,
   familyNameInputRef,
   styleNameInputRef,
+  ascenderInputRef,
+  descenderInputRef,
   glyphCount,
   ivsCount,
   internalGlyphCount,
@@ -203,6 +207,8 @@ export const FontInfoBasicTab: React.FC<FontInfoBasicTabProps> = ({
         scaleGlyphsOnResize={scaleGlyphsOnResize}
         setScaleGlyphsOnResize={setScaleGlyphsOnResize}
         handleUpmChange={handleUpmChange}
+        ascInputRef={ascenderInputRef}
+        descInputRef={descenderInputRef}
       />
     </div>
   </div>

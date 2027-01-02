@@ -153,7 +153,7 @@ export const BatchSizeAndScaleSection: React.FC<BatchSizeAndScaleSectionProps> =
                         setScalePercentY?.(scalePercentX);
                       }
                     }}
-                    className="rounded accent-emerald-600 w-4 h-4"
+                    className="rounded accent-[var(--fcs-selection-color)] w-4 h-4"
                   />
                   <span>縦横比を固定</span>
                 </label>
@@ -266,7 +266,7 @@ export const BatchSizeAndScaleSection: React.FC<BatchSizeAndScaleSectionProps> =
                   type="checkbox"
                   checked={protectSmallKanaOrNarrow}
                   onChange={(e) => setProtectSmallKanaOrNarrow(e.target.checked)}
-                  className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                  className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
                 />
               </label>
             )}
@@ -283,7 +283,7 @@ export const BatchSizeAndScaleSection: React.FC<BatchSizeAndScaleSectionProps> =
                   type="checkbox"
                   checked={proportionalProtect}
                   onChange={(e) => setProportionalProtect(e.target.checked)}
-                  className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                  className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
                 />
               </label>
             )}

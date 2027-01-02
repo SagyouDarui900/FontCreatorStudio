@@ -8,7 +8,9 @@ import {
   generateStraightStrokePoints,
 } from '../utils/path';
 import {
+  blendStrokePressure,
   calibrateStylusPressure,
+  computeStabilizerCatchUpPoints,
   isRawNonStylusPressure,
   getBrushEventTimeStamp,
   getDecimatedPointsForLivePreview,
@@ -505,28 +507,79 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         strokePointerId === null ||
         typeof e.pointerId !== 'number' ||
         e.pointerId === strokePointerId;
-      const stabilizerActive = getStabilizerRadiusCanvas(stabilizerStrength, zoom) > 0;
-      if (
-        allowTapDot &&
-        !wasStraightModeRef.current &&
-        !stabilizerActive &&
+      const stabilizerRadius = getStabilizerRadiusCanvas(stabilizerStrength, zoom);
+      const stabilizerActive = stabilizerRadius > 0;
+      const hasValidCoords =
         typeof e.clientX === 'number' &&
         Number.isFinite(e.clientX) &&
         typeof e.clientY === 'number' &&
-        Number.isFinite(e.clientY)
-      ) {
+        Number.isFinite(e.clientY);
+
+      if (allowTapDot && !wasStraightModeRef.current && hasValidCoords) {
         noteTapContactSize(e.width, e.height);
-        pendingBrushEventsRef.current.push({
-          clientX: e.clientX,
-          clientY: e.clientY,
-          pressure: e.pressure,
-          timeStamp: getBrushEventTimeStamp(e.timeStamp),
-          pointerType: e.pointerType,
-        });
+        if (!stabilizerActive) {
+          pendingBrushEventsRef.current.push({
+            clientX: e.clientX,
+            clientY: e.clientY,
+            pressure: e.pressure,
+            timeStamp: getBrushEventTimeStamp(e.timeStamp),
+            pointerType: e.pointerType,
+            isFinal: true,
+          });
+        } else {
+          if (pendingBrushEventsRef.current.length > 0) {
+            const events = pendingBrushEventsRef.current;
+            pendingBrushEventsRef.current = [];
+            ingestRawEvents(events, true);
+          }
+          const pts = brushStrokePointsRef.current;
+          if (pts.length > 0) {
+            const targetCanvas = screenToCanvas(e.clientX, e.clientY);
+            const lastPt = pts[pts.length - 1];
+            const prevPt = pts.length >= 2 ? pts[pts.length - 2] : null;
+            const safeZoom = Math.max(0.25, zoom || 1);
+            const distFromLast = Math.hypot(targetCanvas.x - lastPt.x, targetCanvas.y - lastPt.y);
+            const distFromStart = Math.hypot(
+              targetCanvas.x - brushStrokeStartPosRef.current.x,
+              targetCanvas.y - brushStrokeStartPosRef.current.y
+            );
+            // Catch up to release position for real strokes or strokes dragged inside stabilizer slack
+            if (distFromLast >= 1.5 / safeZoom && (pts.length >= 2 || distFromStart > 8 / safeZoom)) {
+              const activeSens = strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity;
+              let endPressure = lastPt.pressure;
+              if (activeSens === 'off') {
+                endPressure = 0.5;
+              } else if (e.pointerType === 'pen') {
+                const rawPres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
+                endPressure = blendStrokePressure(e.pointerType, activeSens, rawPres, lastPt.pressure);
+              }
+              const catchUp = computeStabilizerCatchUpPoints(
+                lastPt,
+                targetCanvas,
+                prevPt,
+                Math.max(2, 4 / safeZoom),
+                endPressure
+              );
+              for (const cpPt of catchUp) {
+                pts.push(cpPt);
+                freehandPointsRef.current.push(cpPt);
+              }
+            }
+          }
+        }
       }
       return finalizeBrushDrawing({ allowTapDot });
     },
-    [toolMode, finalizeBrushDrawing, noteTapContactSize, stabilizerStrength, zoom]
+    [
+      toolMode,
+      finalizeBrushDrawing,
+      noteTapContactSize,
+      stabilizerStrength,
+      zoom,
+      ingestRawEvents,
+      screenToCanvas,
+      pressureSensitivity,
+    ]
   );
 
   const isActivelyDrawing = useCallback(() => {

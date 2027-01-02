@@ -4,7 +4,7 @@ import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { BeginnerTutorialTab } from './help/BeginnerTutorialTab';
 import { GlossaryTab } from './help/GlossaryTab';
 import { FeedbackTab } from './help/FeedbackTab';
-import { useIsTopModal, useDialogFocusTrap } from './modals/ModalStackFrame';
+import { useIsInsideModalStackFrame, useIsTopModal, useDialogFocusTrap } from './modals/ModalStackFrame';
 import { ModalFooter } from './modals/ModalFooter';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
@@ -42,6 +42,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
   const isTopModal = useIsTopModal();
+  const hasFrameTrap = useIsInsideModalStackFrame();
 
   useEffect(() => {
     if (isOpen) {
@@ -49,7 +50,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
     }
   }, [isOpen, initialTab]);
 
-  useDialogFocusTrap(modalRef, isOpen && isTopModal, () => {
+  useDialogFocusTrap(modalRef, isOpen && isTopModal && !hasFrameTrap, () => {
     if (isFullscreen) {
       setIsFullscreen(false);
     } else {
@@ -57,11 +58,17 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
     }
   });
 
-  // Keyboard shortcut: F toggles fullscreen outside form fields
+  // Keyboard shortcut: F toggles fullscreen outside form fields, and Escape exits fullscreen first inside ModalStackFrame
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
+      if (hasFrameTrap && e.key === 'Escape' && isFullscreen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsFullscreen(false);
+        return;
+      }
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput =
         activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
@@ -70,9 +77,9 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
         setIsFullscreen((prev) => !prev);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTopModal]);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+  }, [isOpen, isTopModal, hasFrameTrap, isFullscreen]);
 
   const resolvedShortcuts = useMemo<ShortcutItem[]>(() => {
     const confirmCombo = resolveShortcutCombo(preferences, 'confirm_action');

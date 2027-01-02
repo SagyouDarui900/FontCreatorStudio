@@ -31,6 +31,10 @@ export interface BuildAndInjectCompilerExtraTablesParams {
   hheaMinLeftSideBearing: number;
   hheaMinRightSideBearing: number;
   hheaXMaxExtent: number;
+  hheaCaretSlopeRise?: number;
+  hheaCaretSlopeRun?: number;
+  isBold?: boolean;
+  isItalic?: boolean;
   openTypeFeaturesEnabled: boolean;
   verticalWritingEnabled: boolean;
   featureConfig: OpenTypeFeaturesConfig | undefined;
@@ -73,6 +77,10 @@ export function buildAndInjectCompilerExtraTables(
     hheaMinLeftSideBearing,
     hheaMinRightSideBearing,
     hheaXMaxExtent,
+    hheaCaretSlopeRise,
+    hheaCaretSlopeRun,
+    isBold,
+    isItalic,
     openTypeFeaturesEnabled,
     verticalWritingEnabled,
     featureConfig,
@@ -136,8 +144,25 @@ export function buildAndInjectCompilerExtraTables(
       minRightSideBearing: hheaMinRightSideBearing,
       xMaxExtent: hheaXMaxExtent,
       numberOfHMetrics: font.glyphs.length,
+      caretSlopeRise: hheaCaretSlopeRise,
+      caretSlopeRun: hheaCaretSlopeRun,
     }),
   });
+  if (isBold || isItalic) {
+    const existingHead = extractSfntTableBytes(buffer, 'head');
+    if (existingHead && existingHead.length >= 46) {
+      const headCopy = new Uint8Array(existingHead.length);
+      headCopy.set(existingHead);
+      const headView = new DataView(headCopy.buffer);
+      const currentMacStyle = headView.getUint16(44, false);
+      const nextMacStyle =
+        currentMacStyle | (isBold ? 0x0001 : 0) | (isItalic ? 0x0002 : 0);
+      if (nextMacStyle !== currentMacStyle) {
+        headView.setUint16(44, nextMacStyle, false);
+        extraTables.push({ tag: 'head', data: headCopy });
+      }
+    }
+  }
   const { gposEntries, gposKernPairs, gposClassKernRules, vpalEntries } = buildGposEntries({
     font,
     project,

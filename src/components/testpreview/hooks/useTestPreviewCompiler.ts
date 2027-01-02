@@ -121,6 +121,7 @@ export function useTestPreviewCompiler({
         }
         console.error('Error compiling test font:', err);
         cleanupActivePreviewFont();
+        setFontFamilyName('CustomTestFont');
         setErrorMsg(
           err instanceof Error && err.message
             ? err.message
@@ -147,6 +148,7 @@ export function useTestPreviewCompiler({
           .catch(() => {
             if (!isCancelled()) {
               cleanupActivePreviewFont();
+              setFontFamilyName('CustomTestFont');
               setErrorMsg('プレビュー用フォントの読み込みに失敗しました。');
             }
           });

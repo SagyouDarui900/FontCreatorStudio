@@ -19,6 +19,7 @@ import {
   scaleKerningForUpm,
   scaleOpenTypeFeaturesForUpm,
 } from '../../../utils/font/upmScaling';
+import { parseKerningPairKey } from '../../../utils/font/validationShared';
 import {
   formatFontImportDroppedNotice,
   mergeOpenTypeFeatures,
@@ -27,9 +28,16 @@ import {
   type PendingTtcData,
 } from './fileIOHelpers';
 
+function buildKerningCoord(pairKey: string): string | null {
+  const { left, right } = parseKerningPairKey(pairKey);
+  return left !== null && right !== null ? `${left}_${right}` : null;
+}
+
 interface UseFontImportIOParams {
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   latestProjectRef: MutableRefObject<FontProject>;
+  isMountedRef: MutableRefObject<boolean>;
+  fontLoadGenerationRef: MutableRefObject<number>;
   commitHistory?: (targetUnicode?: number) => void;
   commitAtomicBatch?: (
     targetUnicodes: number[],
@@ -37,15 +45,19 @@ interface UseFontImportIOParams {
     options?: { includeProject?: boolean; label?: string }
   ) => void;
   commitProjectHistory?: () => void;
+  onUpmScaled?: (oldUpm: number, newUpm: number) => void;
   notify: NotifyFn;
 }
 
 export function useFontImportIO({
   setProject,
   latestProjectRef,
+  isMountedRef,
+  fontLoadGenerationRef,
   commitHistory,
   commitAtomicBatch,
   commitProjectHistory,
+  onUpmScaled,
   notify,
 }: UseFontImportIOParams) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -133,7 +145,9 @@ export function useFontImportIO({
         .map(Number)
         .filter((u) => !currentProject.glyphs[u]?.locked);
       const skippedLockedCount = Object.keys(scaledGlyphs).length - targetUnicodes.length;
-      const targetIvsKeys = scaledIvsVariants ? Object.keys(scaledIvsVariants) : [];
+      const allIvsKeys = scaledIvsVariants ? Object.keys(scaledIvsVariants) : [];
+      const targetIvsKeys = allIvsKeys.filter((k) => !currentProject.ivsVariants?.[k]?.glyph?.locked);
+      const skippedLockedIvsCount = allIvsKeys.length - targetIvsKeys.length;
       if (commitAtomicBatch) {
         commitAtomicBatch(targetUnicodes, targetIvsKeys, {
           includeProject: true,
@@ -146,6 +160,10 @@ export function useFontImportIO({
         }
       }
 
+      if (!shouldScaleIncoming && prevUpm !== incomingUpm) {
+        onUpmScaled?.(prevUpm, incomingUpm);
+      }
+
       setProject((prev) => {
         const nextGlyphs: Record<number, GlyphData> = { ...prev.glyphs };
         for (const [k, incomingGlyph] of Object.entries(scaledGlyphs)) {
@@ -153,6 +171,40 @@ export function useFontImportIO({
           if (nextGlyphs[u]?.locked) continue;
           nextGlyphs[u] = incomingGlyph;
         }
+        const nextIvs: Record<string, IvsGlyphVariant> | undefined =
+          ivsCount > 0 && scaledIvsVariants
+            ? (() => {
+                const updatedIvs: Record<string, IvsGlyphVariant> = { ...(prev.ivsVariants || {}) };
+                for (const [k, variant] of Object.entries(scaledIvsVariants)) {
+                  if (updatedIvs[k]?.glyph?.locked) continue;
+                  updatedIvs[k] = variant;
+                }
+                return updatedIvs;
+              })()
+            : undefined;
+        const nextKerning: Record<string, number> | undefined =
+          kerningCount > 0 && scaledKerning
+            ? (() => {
+                const updatedKerning: Record<string, number> = { ...(prev.kerning || {}) };
+                const incomingCoords = new Set<string>();
+                for (const pairKey of Object.keys(scaledKerning)) {
+                  const coord = buildKerningCoord(pairKey);
+                  if (coord) incomingCoords.add(coord);
+                }
+                if (incomingCoords.size > 0) {
+                  for (const existingKey of Object.keys(updatedKerning)) {
+                    const coord = buildKerningCoord(existingKey);
+                    if (coord && incomingCoords.has(coord)) {
+                      delete updatedKerning[existingKey];
+                    }
+                  }
+                }
+                for (const [pairKey, val] of Object.entries(scaledKerning)) {
+                  updatedKerning[pairKey] = val;
+                }
+                return updatedKerning;
+              })()
+            : undefined;
         const nextMetadata: FontMetadata = shouldScaleIncoming
           ? {
               ...prev.metadata,
@@ -180,14 +232,7 @@ export function useFontImportIO({
           ...prev,
           metadata: nextMetadata,
           glyphs: nextGlyphs,
-          ...(ivsCount > 0 && scaledIvsVariants
-            ? {
-                ivsVariants: {
-                  ...(prev.ivsVariants || {}),
-                  ...scaledIvsVariants,
-                },
-              }
-            : {}),
+          ...(nextIvs ? { ivsVariants: nextIvs } : {}),
           ...(scaledInternalGlyphs && importedInternalCount > 0
             ? {
                 internalGlyphs: {
@@ -196,14 +241,7 @@ export function useFontImportIO({
                 },
               }
             : {}),
-          ...(kerningCount > 0 && scaledKerning
-            ? {
-                kerning: {
-                  ...(prev.kerning || {}),
-                  ...scaledKerning,
-                },
-              }
-            : {}),
+          ...(nextKerning ? { kerning: nextKerning } : {}),
           ...(scaledOpenType
             ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, scaledOpenType, true) }
             : {}),
@@ -211,10 +249,13 @@ export function useFontImportIO({
         };
       });
       const extrasSummary: string[] = [];
-      if (ivsCount > 0) extrasSummary.push(`IVS異体字 ${ivsCount}件`);
+      if (targetIvsKeys.length > 0) extrasSummary.push(`IVS異体字 ${targetIvsKeys.length}件`);
       if (kerningCount > 0) extrasSummary.push(`カーニング ${kerningCount}件`);
       if (vertCount + ligCount > 0) extrasSummary.push(`OpenType置換 ${vertCount + ligCount}件`);
       if (skippedLockedCount > 0) extrasSummary.push(`ロック保護により ${skippedLockedCount}文字をスキップ`);
+      if (skippedLockedIvsCount > 0) {
+        extrasSummary.push(`ロック保護によりIVS異体字 ${skippedLockedIvsCount}件をスキップ`);
+      }
       notify(
         `フォント「${metadata.familyName || fileName}」から ${targetUnicodes.length} 文字${extrasSummary.length > 0 ? `（${extrasSummary.join('・')}）` : ''}をインポートしました`,
         'success'
@@ -288,9 +329,16 @@ export function useFontImportIO({
       }
       const nextKerning: Record<string, number> = { ...(prev.kerning || {}) };
       if (scaledKerning) {
+        const existingKerningCoords = new Set<string>();
+        for (const existingKey of Object.keys(nextKerning)) {
+          const coord = buildKerningCoord(existingKey);
+          if (coord) existingKerningCoords.add(coord);
+        }
         for (const [pairKey, val] of Object.entries(scaledKerning)) {
-          if (nextKerning[pairKey] === undefined) {
+          const coord = buildKerningCoord(pairKey);
+          if (nextKerning[pairKey] === undefined && (!coord || !existingKerningCoords.has(coord))) {
             nextKerning[pairKey] = val;
+            if (coord) existingKerningCoords.add(coord);
           }
         }
       }
@@ -341,8 +389,9 @@ export function useFontImportIO({
     setPendingFontImportData(null);
   };
 
-  const processLoadedFontFile = async (file: File, ttcFaceIndex?: number) => {
+  const processLoadedFontFile = async (file: File, ttcFaceIndex: number | undefined, loadGen: number) => {
     const { loadFontFromFile } = await import('../../../utils/font/io');
+    if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
     const {
       metadata,
       glyphs,
@@ -352,6 +401,8 @@ export function useFontImportIO({
       openTypeFeatures,
       report,
     } = await loadFontFromFile(file, ttcFaceIndex !== undefined ? { ttcFaceIndex } : undefined);
+    if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
+
     const importedKeys = Object.keys(glyphs);
     const ivsCount = ivsVariants ? Object.keys(ivsVariants).length : 0;
     const kerningCount = kerning ? Object.keys(kerning).length : 0;
@@ -417,9 +468,11 @@ export function useFontImportIO({
     const pending = pendingTtcData;
     setPendingTtcData(null);
     if (!pending) return;
+    const loadGen = ++fontLoadGenerationRef.current;
     try {
-      await processLoadedFontFile(pending.file, faceIndex);
+      await processLoadedFontFile(pending.file, faceIndex, loadGen);
     } catch (err) {
+      if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
       console.error(err);
       const msg =
         err instanceof Error &&
@@ -437,6 +490,7 @@ export function useFontImportIO({
   const handleImportTtf = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const loadGen = ++fontLoadGenerationRef.current;
     try {
       const hasTtcExtension = /\.ttc$/i.test(file.name);
       let isTtc = hasTtcExtension;
@@ -444,13 +498,16 @@ export function useFontImportIO({
 
       if (typeof file.arrayBuffer === 'function') {
         const { isTtcBuffer } = await import('../../../utils/font/ttcWriter');
+        if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
         const headerSlice =
           !hasTtcExtension && typeof file.slice === 'function' ? file.slice(0, 12) : null;
         if (headerSlice && typeof headerSlice.arrayBuffer === 'function') {
           const headerBuf = await headerSlice.arrayBuffer();
+          if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
           isTtc = isTtcBuffer(headerBuf);
         } else {
           rawBuf = await file.arrayBuffer();
+          if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
           isTtc = hasTtcExtension || isTtcBuffer(rawBuf);
         }
       }
@@ -458,11 +515,13 @@ export function useFontImportIO({
       if (isTtc) {
         if (!rawBuf && typeof file.arrayBuffer === 'function') {
           rawBuf = await file.arrayBuffer();
+          if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
         }
         if (!rawBuf) {
           throw new Error('TTCファイルを読み込めませんでした。');
         }
         const { inspectTtcBuffer } = await import('../../../utils/font/ttcWriter');
+        if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
         const info = inspectTtcBuffer(rawBuf);
         if (info.faceCount > 1) {
           setPendingTtcData({
@@ -471,11 +530,12 @@ export function useFontImportIO({
           });
           return;
         }
-        await processLoadedFontFile(file, 0);
+        await processLoadedFontFile(file, 0, loadGen);
         return;
       }
-      await processLoadedFontFile(file);
+      await processLoadedFontFile(file, undefined, loadGen);
     } catch (err) {
+      if (!isMountedRef.current || fontLoadGenerationRef.current !== loadGen) return;
       console.error(err);
       const msg =
         err instanceof Error &&

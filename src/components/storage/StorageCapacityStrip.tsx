@@ -44,7 +44,7 @@ export const StorageCapacityStrip: React.FC<StorageCapacityStripProps> = ({
         {/* Health status indicator */}
         <div className="flex items-center space-x-1.5">
           {breakdown.status === 'safe' && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold fcs-status-success-text">
               <CheckCircle2 className="w-3.5 h-3.5" />
               保存容量: 良好
             </span>
@@ -74,7 +74,13 @@ export const StorageCapacityStrip: React.FC<StorageCapacityStripProps> = ({
               ? 'bg-amber-500'
               : 'bg-rose-500'
           }`}
-          style={{ width: `${Math.min(100, Math.max(1, breakdown.usedPercentage))}%` }}
+          style={{
+            width: `${
+              breakdown.totalUsedBytes > 0
+                ? Math.min(100, Math.max(1, breakdown.usedPercentage))
+                : 0
+            }%`,
+          }}
         />
       </div>
 

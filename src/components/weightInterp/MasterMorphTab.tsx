@@ -320,7 +320,7 @@ export const MasterMorphTab: React.FC<MasterMorphTabProps> = ({
                           {d.closedA !== d.closedB ? ` / B:${d.closedB ? '閉' : '開'}` : ''})
                         </span>
                         <div className="flex items-center gap-1.5">
-                          <span className={d.nodesA === d.nodesB ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                          <span className={d.nodesA === d.nodesB ? themeClasses.accentText : 'text-amber-600 dark:text-amber-400'}>
                             頂点 {d.nodesA}:{d.nodesB}
                           </span>
                           {!d.windingMatch && (
@@ -334,7 +334,7 @@ export const MasterMorphTab: React.FC<MasterMorphTabProps> = ({
                             </span>
                           )}
                           {!hasHardIssue && !hasAlignIssue && (
-                            <span className="px-1.5 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-sans font-bold">
+                            <span className={`px-1.5 py-0.5 rounded border font-sans font-bold ${themeClasses.accentBadge} ${themeClasses.accentBorder}`}>
                               一致
                             </span>
                           )}

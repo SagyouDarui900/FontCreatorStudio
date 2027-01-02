@@ -206,7 +206,7 @@ export const FamilyWeightPreviewColumn: React.FC<FamilyWeightPreviewColumnProps>
               type="checkbox"
               checked={showOriginalOverlay}
               onChange={(e) => setShowOriginalOverlay(e.target.checked)}
-              className="rounded accent-emerald-600 w-4 h-4"
+              className="rounded accent-[var(--fcs-selection-color)] w-4 h-4"
             />
             <span className="text-[11px] font-medium opacity-85">元形状（点線）を重ねて比較</span>
           </label>

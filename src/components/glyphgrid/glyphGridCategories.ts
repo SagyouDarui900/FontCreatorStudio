@@ -51,6 +51,7 @@ export function buildCategoryGroups(modifiedCount: number) {
         { id: 'basic_latin_alnum', name: '半角英数', count: formatCategoryCount('basic_latin_alnum') },
         { id: 'ascii_symbols', name: '半角記号', count: formatCategoryCount('ascii_symbols') },
         { id: 'fullwidth_alnum', name: '全角英数', count: formatCategoryCount('fullwidth_alnum') },
+        { id: 'latin_extended', name: '拡張ラテン (欧文アクセント)', count: formatCategoryCount('latin_extended') },
         { id: 'symbols', name: '記号1：和文約物・全角記号', count: formatCategoryCount('symbols') },
         { id: 'symbols_2', name: '記号2：拡張約物・数学・矢印・単位', count: formatCategoryCount('symbols_2') },
         { id: 'symbols_3', name: '記号3：囲み・ローマ・ギリシャ・キリル', count: formatCategoryCount('symbols_3') },
@@ -62,6 +63,7 @@ export function buildCategoryGroups(modifiedCount: number) {
     {
       groupName: '小学校配当漢字 (教育漢字)',
       items: [
+        { id: 'kyoiku', name: '教育漢字 (小1〜小6 全字)', count: formatCategoryCount('kyoiku') },
         { id: 'grade1', name: '小学1年漢字', count: formatCategoryCount('grade1') },
         { id: 'grade2', name: '小学2年漢字', count: formatCategoryCount('grade2') },
         { id: 'grade3', name: '小学3年漢字', count: formatCategoryCount('grade3') },
@@ -79,6 +81,7 @@ export function buildCategoryGroups(modifiedCount: number) {
         { id: 'jis_2', name: 'JIS第2水準漢字', count: formatCategoryCount('jis_2') },
         { id: 'jis_3', name: 'JIS第3水準漢字', count: formatCategoryCount('jis_3') },
         { id: 'jis_4', name: 'JIS第4水準漢字', count: formatCategoryCount('jis_4') },
+        { id: 'compat_variants', name: '実務異体字・CJK互換漢字', count: formatCategoryCount('compat_variants') },
       ],
     },
     {
@@ -99,12 +102,14 @@ export function buildQuickCategoryTabs(modifiedCount: number) {
     { id: 'katakana', label: 'カタカナ' },
     { id: 'hentaigana', label: '変体仮名' },
     { id: 'basic_latin_alnum', label: '半角英数' },
+    { id: 'latin_extended', label: '拡張ラテン' },
     { id: 'symbols', label: '記号1' },
     { id: 'symbols_2', label: '記号2' },
     { id: 'symbols_3', label: '記号3' },
     { id: 'symbols_4', label: '記号4' },
     { id: 'vertical_forms', label: '縦書記号' },
     { id: 'ligature_forms', label: '合字' },
+    { id: 'kyoiku', label: '教育' },
     { id: 'grade1', label: '小1' },
     { id: 'grade2', label: '小2' },
     { id: 'grade3', label: '小3' },
@@ -117,6 +122,7 @@ export function buildQuickCategoryTabs(modifiedCount: number) {
     { id: 'jis_2', label: 'JIS第2' },
     { id: 'jis_3', label: 'JIS第3' },
     { id: 'jis_4', label: 'JIS第4' },
+    { id: 'compat_variants', label: '異体字' },
     { id: 'halfwidth', label: '半角カナ' },
     { id: 'gaiji', label: '外字' },
   ];
@@ -134,12 +140,14 @@ export function getActiveCategoryDisplayName(activeCategoryId: string, modifiedC
   if (found.id === 'basic_latin_alnum') return `半角英数 (${formatCategoryCount('basic_latin_alnum')})`;
   if (found.id === 'ascii_symbols') return `半角記号 (${formatCategoryCount('ascii_symbols')})`;
   if (found.id === 'fullwidth_alnum') return `全角英数 (${formatCategoryCount('fullwidth_alnum')})`;
+  if (found.id === 'latin_extended') return `拡張ラテン・欧文アクセント (${formatCategoryCount('latin_extended')})`;
   if (found.id === 'symbols') return `記号1：和文約物・記号 (${formatCategoryCount('symbols')})`;
   if (found.id === 'symbols_2') return `記号2：拡張記号 (${formatCategoryCount('symbols_2')})`;
   if (found.id === 'symbols_3') return `記号3：囲み・欧文拡張 (${formatCategoryCount('symbols_3')})`;
   if (found.id === 'symbols_4') return `記号4：罫線・分数等 (${formatCategoryCount('symbols_4')})`;
   if (found.id === 'vertical_forms') return `縦書き約物 (${formatCategoryCount('vertical_forms')})`;
   if (found.id === 'ligature_forms') return `合字・リガチャー (${formatCategoryCount('ligature_forms')})`;
+  if (found.id === 'kyoiku') return `教育漢字 (${formatCategoryCount('kyoiku')})`;
   if (found.id === 'grade1') return `小学1年漢字 (${formatCategoryCount('grade1')})`;
   if (found.id === 'grade2') return `小学2年漢字 (${formatCategoryCount('grade2')})`;
   if (found.id === 'grade3') return `小学3年漢字 (${formatCategoryCount('grade3')})`;
@@ -152,6 +160,7 @@ export function getActiveCategoryDisplayName(activeCategoryId: string, modifiedC
   if (found.id === 'jis_2') return `JIS第2水準 (${formatCategoryCount('jis_2')})`;
   if (found.id === 'jis_3') return `JIS第3水準 (${formatCategoryCount('jis_3')})`;
   if (found.id === 'jis_4') return `JIS第4水準 (${formatCategoryCount('jis_4')})`;
+  if (found.id === 'compat_variants') return `実務異体字・CJK互換漢字 (${formatCategoryCount('compat_variants')})`;
   if (found.id === 'halfwidth') return `半角カタカナ (${formatCategoryCount('halfwidth')})`;
   if (found.id === 'gaiji') return `外字・私用領域 (${formatCategoryCount('gaiji')})`;
   return found.name;

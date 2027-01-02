@@ -37,6 +37,7 @@ export type MetricsDragPreview =
 export interface MetricsDragSession {
   kind: 'lsb' | 'advance' | 'kern' | 'vertAdvance' | 'moveBody';
   unicode: number;
+  pointerId?: number;
   prevChar?: string;
   currChar?: string;
   startClientX: number;

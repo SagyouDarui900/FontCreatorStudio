@@ -123,7 +123,7 @@ export const KerningPairsLeftColumn: React.FC<KerningPairsLeftColumnProps> = ({
                 type="checkbox"
                 checked={autoKernOverwrite}
                 onChange={(e) => setAutoKernOverwrite(e.target.checked)}
-                className="rounded accent-emerald-600 w-3.5 h-3.5"
+                className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5"
               />
               <span>自動計算時に既存の調整済みペアも上書きする</span>
             </label>

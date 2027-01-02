@@ -190,7 +190,7 @@ export const MissingRelatedWizardPanel: React.FC<MissingRelatedWizardPanelProps>
                   key={cand.id}
                   className={`p-2 rounded-lg border flex flex-col gap-1.5 cursor-pointer transition-colors ${
                     checked
-                      ? `${themeClasses.cardBg} border-emerald-500/60`
+                      ? `${themeClasses.cardBg} ${themeClasses.accentBorder}`
                       : `${themeClasses.subtoolbarBg} ${themeClasses.border} opacity-75`
                   }`}
                 >
@@ -200,7 +200,7 @@ export const MissingRelatedWizardPanel: React.FC<MissingRelatedWizardPanelProps>
                         type="checkbox"
                         checked={checked}
                         onChange={() => onToggleCandidate(cand.id)}
-                        className="rounded accent-emerald-600 w-3.5 h-3.5 shrink-0"
+                        className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5 shrink-0"
                       />
                       <span className="font-bold truncate tabular-nums">
                         {cand.sourceChar} → {cand.targetChar}

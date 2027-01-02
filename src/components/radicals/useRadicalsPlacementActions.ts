@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import type { KangxiRadicalFullEntry } from '../../data/kangxi214Radicals';
 import { findKangxiRadicalByChar } from '../../data/kanjiRadicalDatabase';
@@ -162,8 +162,12 @@ export function useRadicalsPlacementActions({
     [placement]
   );
 
+  const insertingPresetRef = useRef(false);
+
   // High-fidelity insertion for preset radicals using vector cache
   const handleInsertPresetRadical = async (radical: (typeof KANJI_RADICALS)[0]) => {
+    if (insertingPresetRef.current) return;
+    insertingPresetRef.current = true;
     try {
       const contours = await getOrExtractRadicalContours(
         radical.char || radical.name,
@@ -177,14 +181,21 @@ export function useRadicalsPlacementActions({
         handleInsertWithPlacement(contours, `${radical.name} (${selectedFontStyle.label})`, radical.category);
         return;
       }
+      handleInsertWithPlacement(
+        scaleContoursBetweenUpm(radical.contours, 1000, unitsPerEm),
+        radical.name,
+        radical.category
+      );
     } catch (e) {
       console.error('Preset extraction error:', e);
+      handleInsertWithPlacement(
+        scaleContoursBetweenUpm(radical.contours, 1000, unitsPerEm),
+        radical.name,
+        radical.category
+      );
+    } finally {
+      insertingPresetRef.current = false;
     }
-    handleInsertWithPlacement(
-      scaleContoursBetweenUpm(radical.contours, 1000, unitsPerEm),
-      radical.name,
-      radical.category
-    );
   };
 
   const handleOpenBatchModalForPreset = useCallback(

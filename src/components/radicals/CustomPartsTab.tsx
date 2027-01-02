@@ -6,7 +6,7 @@ import {
   buildReverseCustomPartReferencesMap,
   ReverseComponentReferenceEntry,
 } from '../../utils/componentRefs';
-import { getThemeClasses } from '../../utils/theme';
+import { getThemeClasses, ThemeClasses } from '../../utils/theme';
 import { RadicalsDensity } from './types';
 import { useExternalModalPresence } from '../../contexts/ModalContext';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
@@ -25,6 +25,7 @@ const SORT_OPTIONS: { id: CustomPartsSortKey; label: string }[] = [
 
 interface CustomPartsTabProps {
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   gridDensity?: RadicalsDensity;
   showSaveInput: boolean;
   setShowSaveInput: (s: boolean) => void;
@@ -58,6 +59,7 @@ interface CustomPartsTabProps {
 
 export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
   isLight,
+  themeClasses,
   gridDensity = 'medium',
   showSaveInput,
   setShowSaveInput,
@@ -397,7 +399,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
           entries={impactTarget.entries}
           glyphs={allGlyphs}
           upm={unitsPerEm}
-          themeClasses={getThemeClasses(isLight ? 'light' : 'dark')}
+          themeClasses={themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark')}
         />
       )}
     </div>

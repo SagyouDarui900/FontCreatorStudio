@@ -92,11 +92,11 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
   const pageNum2 = pageNum1 + 1;
 
   // Background and paper colors (static colors, no heavy transitions)
-  const paperBg = isLight ? 'bg-[#fcfaf2]' : 'bg-[#18231a]';
-  const paperBorder = isLight ? 'border-amber-200/80' : 'border-emerald-950/80';
+  const paperBg = isLight ? 'bg-[#fcfaf2]' : 'bg-[#171918]';
+  const paperBorder = isLight ? 'border-amber-200/80' : 'border-stone-700/70';
   const textColor = isLight ? 'text-[#2b241d]' : 'text-[#e8efe9]';
   const subtleColor = isLight ? 'text-stone-400' : 'text-stone-500';
-  const gridBorder = isLight ? 'border-amber-900/15' : 'border-emerald-500/20';
+  const gridBorder = isLight ? 'border-amber-900/15' : 'border-stone-700/40';
 
   const renderPageLines = (lines: typeof layout.lines) => {
     if (lines.length === 0) {
@@ -308,7 +308,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
     chapterLabel: string,
     isSecondPage: boolean
   ) => (
-    <div className="p-4 sm:p-6 md:p-7 flex flex-col justify-between border-b md:border-b-0 border-amber-900/10 dark:border-emerald-950/30 relative min-h-[380px] sm:min-h-[460px] min-w-0">
+    <div className="p-4 sm:p-6 md:p-7 flex flex-col justify-between border-b md:border-b-0 border-amber-900/10 dark:border-stone-800/60 relative min-h-[380px] sm:min-h-[460px] min-w-0">
       <div className="flex-1 min-h-0 flex items-start justify-start overflow-hidden min-w-0">
         {renderPageLines(pageLines)}
       </div>
@@ -321,12 +321,12 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
       </div>
 
       {/* Mobile Page Navigation Hint Button */}
-      <div className="md:hidden pt-3 border-t border-amber-900/10 dark:border-emerald-950/20 flex justify-end">
+      <div className="md:hidden pt-3 border-t border-amber-900/10 dark:border-stone-800/60 flex justify-end">
         {!isSecondPage && secondPageLines.length > 0 && (
           <button
             type="button"
             onClick={() => setMobilePageView('p2')}
-            className="flex items-center space-x-1 text-xs text-emerald-700 dark:text-emerald-400 font-bold hover:underline py-1"
+            className="flex items-center space-x-1 text-xs text-[var(--fcs-selection-color)] font-bold hover:underline py-1"
           >
             <span>次の頁（P.{pageNum2}）へ進む</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -353,7 +353,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
         className={`w-full max-w-6xl rounded-2xl border overflow-hidden flex flex-col ${paperBg} ${paperBorder} ${textColor}`}
       >
         {/* Book Running Head (柱) */}
-        <div className="px-4 sm:px-12 py-2.5 sm:py-3 border-b border-amber-900/10 dark:border-emerald-950/40 flex flex-wrap items-center justify-between gap-2 text-xs tracking-widest font-serif opacity-75">
+        <div className="px-4 sm:px-12 py-2.5 sm:py-3 border-b border-amber-900/10 dark:border-stone-800/70 flex flex-wrap items-center justify-between gap-2 text-xs tracking-widest font-serif opacity-75">
           <div className="font-bold truncate">『{title}』</div>
           <div className="text-[11px] font-mono tracking-normal text-stone-500">{author} 著</div>
           {totalSpreads > 1 ? (
@@ -362,7 +362,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
                 type="button"
                 disabled={safeSpreadIdx === 0}
                 onClick={() => setSpreadIdx((s) => Math.max(0, s - 1))}
-                className="px-2 py-0.5 rounded border border-amber-900/20 dark:border-emerald-700/40 disabled:opacity-35 cursor-pointer"
+                className="px-2 py-0.5 rounded border border-amber-900/20 dark:border-stone-700/60 disabled:opacity-35 cursor-pointer"
                 title="前の見開き"
               >
                 前見開き
@@ -374,7 +374,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
                 type="button"
                 disabled={safeSpreadIdx >= totalSpreads - 1}
                 onClick={() => setSpreadIdx((s) => Math.min(totalSpreads - 1, s + 1))}
-                className="px-2 py-0.5 rounded border border-amber-900/20 dark:border-emerald-700/40 disabled:opacity-35 cursor-pointer"
+                className="px-2 py-0.5 rounded border border-amber-900/20 dark:border-stone-700/60 disabled:opacity-35 cursor-pointer"
                 title="次の見開き"
               >
                 次見開き
@@ -388,7 +388,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
         </div>
 
         {/* Mobile Page Tab Switcher (Visible only on small screens) */}
-        <div className="flex md:hidden items-center justify-between px-3 py-1.5 border-b border-amber-900/10 dark:border-emerald-950/30 text-xs shrink-0">
+        <div className="flex md:hidden items-center justify-between px-3 py-1.5 border-b border-amber-900/10 dark:border-stone-800/60 text-xs shrink-0">
           <div className="flex items-center space-x-1 text-[11px] text-stone-500 font-medium">
             <BookOpen className="w-3.5 h-3.5" />
             <span>頁切替:</span>
@@ -401,7 +401,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
                 mobilePageView === 'p1'
                   ? isLight
                     ? 'bg-amber-200/90 text-amber-950 font-bold'
-                    : 'bg-emerald-800 text-white font-bold'
+                    : 'bg-[var(--fcs-selection-color)] text-white font-bold'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -414,7 +414,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
                 mobilePageView === 'p2'
                   ? isLight
                     ? 'bg-amber-200/90 text-amber-950 font-bold'
-                    : 'bg-emerald-800 text-white font-bold'
+                    : 'bg-[var(--fcs-selection-color)] text-white font-bold'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -427,7 +427,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
                 mobilePageView === 'both'
                   ? isLight
                     ? 'bg-amber-200/90 text-amber-950 font-bold'
-                    : 'bg-emerald-800 text-white font-bold'
+                    : 'bg-[var(--fcs-selection-color)] text-white font-bold'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -451,7 +451,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
           {/* In vertical: Desktop Left Slot is Page 2. On mobile, it's hidden if mobilePageView === 'p1'.
               Order on mobile is 2 (so Page 1 is always read first on mobile). */}
           <div
-            className={`min-w-0 md:border-r border-amber-900/10 dark:border-emerald-950/30 ${
+            className={`min-w-0 md:border-r border-amber-900/10 dark:border-stone-800/60 ${
               isVertical
                 ? 'order-2 md:order-1'
                 : 'order-1 md:order-1'
@@ -485,7 +485,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
         </div>
 
         {/* Book Bottom Margin Footer */}
-        <div className="px-4 sm:px-6 py-2 bg-amber-900/5 dark:bg-black/20 border-t border-amber-900/10 dark:border-emerald-950/40 text-[11px] flex items-center justify-between text-stone-500 font-mono">
+        <div className="px-4 sm:px-6 py-2 bg-amber-900/5 dark:bg-black/20 border-t border-amber-900/10 dark:border-stone-800/70 text-[11px] flex items-center justify-between text-stone-500 font-mono">
           <div className="flex items-center space-x-2 sm:space-x-3 flex-wrap">
             <span>文字サイズ: <strong>{fontSizeQ}Q</strong></span>
             <span>·</span>

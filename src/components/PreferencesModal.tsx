@@ -10,7 +10,7 @@ import {
   CustomInputProfileConfig,
   ToolbarPosition,
 } from '../types';
-import { ThemeClasses, ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
+import { ResolvedThemeMode, ThemeClasses, ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { getAnchorColorPalette } from '../utils/userPreferences';
 import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
@@ -27,6 +27,7 @@ export interface PreferencesModalProps {
   isOpen: boolean;
   onClose: () => void;
   theme: ThemeMode;
+  resolvedTheme?: ResolvedThemeMode;
   /**
    * Resolved values from useTheme, passed through AppModalsHost. When
    * provided, the modal does not resolve the raw theme itself, which
@@ -58,6 +59,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   isOpen,
   onClose,
   theme,
+  resolvedTheme,
   isLight: propIsLight,
   themeClasses: propThemeClasses,
   onChangeTheme,
@@ -102,7 +104,11 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       onClose={state.handleClose}
       ariaLabel="環境設定・カスタマイズ"
       headerExtra={
-        <div className="flex items-center gap-1 border-t border-black/5 dark:border-white/5 pt-2 mt-1 overflow-x-auto no-scrollbar">
+        <div
+          role="tablist"
+          aria-label="環境設定タブ"
+          className="flex items-center gap-1 border-t border-black/5 dark:border-white/5 pt-2 mt-1 overflow-x-auto no-scrollbar"
+        >
           {PREF_TABS.map((tab) => {
             const active = state.activeTab === tab.id;
             return (
@@ -213,6 +219,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             preferences={state.preferences}
             updatePreferences={state.updatePreferences}
             isLight={isLight}
+            theme={resolvedTheme ?? theme}
             themeClasses={themeClasses}
             sectionCardClass={sectionCardClass}
             labelMutedClass={labelMutedClass}

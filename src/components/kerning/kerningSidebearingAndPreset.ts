@@ -8,7 +8,7 @@ import {
 } from '../../utils/metricsHelper';
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { codePairKey, syncCustomKerningPairAmounts } from '../../utils/kerningPairs';
-import { formatKerningPairKey } from './kerningModalHelpers';
+import { formatKerningPairKey, stripMatchingKerningPairKeys } from './kerningModalHelpers';
 
 type NotifyFn = (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
 
@@ -56,11 +56,15 @@ export function applyKerningPresetGroupAction({
     // pairs, so other custom values are left alone (M23).
     const writtenValues = new Map<string, number>();
     for (const p of existingPairs) {
-      const key = formatKerningPairKey(p.left, p.right);
+      const defaultKey = formatKerningPairKey(p.left, p.right);
       const value = Math.round(p.defaultVal * emScale);
-      next[key] = value;
       const leftCode = p.left.codePointAt(0);
       const rightCode = p.right.codePointAt(0);
+      const canonicalKey =
+        leftCode && rightCode
+          ? stripMatchingKerningPairKeys(next, leftCode, rightCode) || defaultKey
+          : defaultKey;
+      next[canonicalKey] = value;
       if (leftCode && rightCode) {
         writtenValues.set(codePairKey(leftCode, rightCode), value);
       }

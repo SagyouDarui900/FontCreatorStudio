@@ -112,8 +112,12 @@ const NATURALLY_SIMPLE_CHARS = new Set([
  * 文字コードから文字分類を特定
  */
 export function getCharacterCategoryType(code: number, _char: string): CharacterCategoryType {
-  // CJK Unified Ideographs & Extension A
-  if ((code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf)) {
+  // CJK Unified Ideographs, Extension A & CJK Compatibility Ideographs
+  if (
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0xf900 && code <= 0xfaff)
+  ) {
     return 'kanji';
   }
   // Hiragana
@@ -124,10 +128,11 @@ export function getCharacterCategoryType(code: number, _char: string): Character
   if ((code >= 0x30a1 && code <= 0x30fa) || (code >= 0xff61 && code <= 0xff9f)) {
     return 'katakana';
   }
-  // Latin Letters
+  // Latin Letters (ASCII, Latin-1 Supplement letters, Latin Extended-A/B, Fullwidth)
   if (
     (code >= 0x0041 && code <= 0x005a) ||
     (code >= 0x0061 && code <= 0x007a) ||
+    (code >= 0x00c0 && code <= 0x024f && code !== 0x00d7 && code !== 0x00f7) ||
     (code >= 0xff21 && code <= 0xff3a) ||
     (code >= 0xff41 && code <= 0xff5a)
   ) {

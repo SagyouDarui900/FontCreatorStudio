@@ -276,6 +276,7 @@ export function useMetricsInteractions({
     const handlePointerMove = (e: PointerEvent) => {
       const sess = dragSessionRef.current;
       if (!sess) return;
+      if (sess.pointerId !== undefined && e.pointerId !== sess.pointerId) return;
       const dxFont = (e.clientX - sess.startClientX) / Math.max(0.02, scale);
       const dyFont = (e.clientY - sess.startClientY) / Math.max(0.02, scale);
 
@@ -359,8 +360,18 @@ export function useMetricsInteractions({
       interactionToken.setActive(false);
     };
 
-    const handlePointerUp = () => finishDrag(true);
-    const handlePointerCancel = () => finishDrag(false);
+    const handlePointerUp = (e: PointerEvent) => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+      if (sess.pointerId !== undefined && e.pointerId !== sess.pointerId) return;
+      finishDrag(true);
+    };
+    const handlePointerCancel = (e: PointerEvent) => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+      if (sess.pointerId !== undefined && e.pointerId !== sess.pointerId) return;
+      finishDrag(false);
+    };
 
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);

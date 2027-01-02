@@ -122,7 +122,7 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
                 type="checkbox"
                 checked={smallOverwrite}
                 onChange={(e) => onChangeSmallOverwrite(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
+                className="w-4 h-4 rounded text-[var(--fcs-selection-color)] accent-[var(--fcs-selection-color)] focus:ring-[var(--fcs-selection-color)]"
               />
             </label>
             {onChangeSmallShrinkAdvanceWidth && (
@@ -132,7 +132,7 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
                   type="checkbox"
                   checked={smallShrinkAdvanceWidth}
                   onChange={(e) => onChangeSmallShrinkAdvanceWidth(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
+                  className="w-4 h-4 rounded text-[var(--fcs-selection-color)] accent-[var(--fcs-selection-color)] focus:ring-[var(--fcs-selection-color)]"
                 />
               </label>
             )}
@@ -305,7 +305,7 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
               <div className="absolute left-1/2 top-0 bottom-0 w-px border-r border-dashed border-current" />
               <div className="absolute top-1/2 left-0 right-0 h-px border-b border-dashed border-current" />
               <div
-                className="absolute left-0 right-0 h-px border-b border-emerald-500 opacity-60"
+                className="absolute left-0 right-0 h-px border-b border-[var(--fcs-selection-color)] opacity-60"
                 style={{ top: `${baselinePercent}%` }}
               />
               <div className="absolute inset-4 border border-dashed border-current opacity-40" />

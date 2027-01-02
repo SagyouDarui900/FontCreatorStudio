@@ -20,6 +20,7 @@ export const PIXEL_STUDIO_CATEGORIES = [
   { id: 'basic_latin_alnum', label: '半角英数' },
   { id: 'ascii_symbols', label: '記号' },
   { id: 'fullwidth_alnum', label: '全角英数' },
+  { id: 'latin_extended', label: '拡張ラテン' },
   { id: 'symbols', label: '和文約物' },
   { id: 'grade1', label: '小1漢字' },
   { id: 'grade2', label: '小2漢字' },

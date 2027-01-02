@@ -5,7 +5,9 @@ import { setLastAutoSaveTimestamp } from '../../utils/storageManager';
 import { isInteractionActive, onNextInteractionIdle } from '../../utils/activeInteractionStore';
 import {
   AUTO_SAVE_ERROR_TOAST_THROTTLE_MS,
+  hasSessionNotifiedOversizedProject,
   LOCAL_STORAGE_KEY,
+  markSessionNotifiedOversizedProject,
 } from './projectStorageHelpers';
 
 type ToastFn = (message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -27,6 +29,7 @@ interface UseProjectPersistenceEffectsParams {
   projectRef: React.MutableRefObject<FontProject>;
   onShowToastRef: React.MutableRefObject<ToastFn>;
   lastQuotaWarningRef: React.MutableRefObject<number>;
+  notifiedOversizedInfoProjectIdsRef: React.MutableRefObject<Set<string>>;
   lastAutoSaveErrorToastRef: React.MutableRefObject<number>;
   autoSaveTimerRef: React.MutableRefObject<NodeJS.Timeout | null>;
   autoSaveRetryTimerRef: React.MutableRefObject<NodeJS.Timeout | null>;
@@ -62,6 +65,7 @@ export function useProjectPersistenceEffects({
   projectRef,
   onShowToastRef,
   lastQuotaWarningRef,
+  notifiedOversizedInfoProjectIdsRef,
   lastAutoSaveErrorToastRef,
   autoSaveTimerRef,
   autoSaveRetryTimerRef,
@@ -134,25 +138,34 @@ export function useProjectPersistenceEffects({
         return;
       }
 
+      const notifyOversizedIndexedDbSavedOnce = (projectId: string, message: string) => {
+        if (
+          notifiedOversizedInfoProjectIdsRef.current.has(projectId) ||
+          hasSessionNotifiedOversizedProject(projectId)
+        ) {
+          notifiedOversizedInfoProjectIdsRef.current.add(projectId);
+          return;
+        }
+        notifiedOversizedInfoProjectIdsRef.current.add(projectId);
+        markSessionNotifiedOversizedProject(projectId);
+        onShowToastRef.current(message, 'info');
+      };
+
       // 2. Best-effort mirror to LocalStorage (skip synchronous JSON.stringify when oversized)
       const mirrorCheck = shouldSkipLocalStorageMirror(targetProject);
       if (mirrorCheck.skip) {
         if (indexedDbSaved) {
           setLastAutoSaveTimestamp(Date.now());
-        }
-        if (Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
+          notifyOversizedIndexedDbSavedOnce(
+            targetProject.id,
+            'プロジェクトが大容量のためIndexedDBに完全保存されています（LocalStorage上限回避中）。'
+          );
+        } else if (Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
           lastQuotaWarningRef.current = Date.now();
-          if (indexedDbSaved) {
-            onShowToastRef.current(
-              'プロジェクトが大容量のためIndexedDBに完全保存されています（LocalStorage上限回避中）。',
-              'info'
-            );
-          } else {
-            onShowToastRef.current(
-              'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
-              'error'
-            );
-          }
+          onShowToastRef.current(
+            'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
+            'error'
+          );
         }
         return;
       }
@@ -169,21 +182,20 @@ export function useProjectPersistenceEffects({
             projectId: targetProject.id,
             estimatedBytes: mirrorCheck.estimatedBytes,
           };
-        }
-        if (isQuota && Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
-          lastQuotaWarningRef.current = Date.now();
           if (indexedDbSaved) {
-            onShowToastRef.current(
-              'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBに完全保存されています。',
-              'info'
+            setLastAutoSaveTimestamp(Date.now());
+            notifyOversizedIndexedDbSavedOnce(
+              targetProject.id,
+              'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBに完全保存されています。'
             );
-          } else {
+          } else if (Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
+            lastQuotaWarningRef.current = Date.now();
             onShowToastRef.current(
               'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
               'error'
             );
           }
-        } else if (!isQuota && Date.now() - lastAutoSaveErrorToastRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
+        } else if (Date.now() - lastAutoSaveErrorToastRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
           lastAutoSaveErrorToastRef.current = Date.now();
           onShowToastRef.current(
             '自動保存の一部（LocalStorageへの書き込み）に失敗しました。編集内容は保持されています。',
@@ -222,6 +234,7 @@ export function useProjectPersistenceEffects({
     localSaveSeqRef,
     lastLocalSavedProjectRef,
     lastQuotaWarningRef,
+    notifiedOversizedInfoProjectIdsRef,
     onShowToastRef,
     lastLocalStorageQuotaBypassRef,
     lastAutoSaveErrorToastRef,

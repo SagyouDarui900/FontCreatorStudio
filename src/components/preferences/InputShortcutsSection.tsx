@@ -122,7 +122,12 @@ export const InputShortcutsSection: React.FC<InputShortcutsSectionProps> = ({
       {visibleShortcuts.map((meta) => {
         const combo = resolveShortcutCombo(preferences, meta.id);
         const isCapturing = capturingActionId === meta.id;
-        const isCustomized = Boolean(preferences.customShortcuts?.[meta.id] && combo !== meta.defaultCombo);
+        const presetBaseline =
+          preferences.shortcutPreset !== 'default' &&
+          preferences.shortcutPreset !== 'custom'
+            ? SHORTCUT_PRESET_MAPS[preferences.shortcutPreset]?.[meta.id] ?? meta.defaultCombo
+            : meta.defaultCombo;
+        const isCustomized = combo !== presetBaseline;
         return (
           <div
             key={meta.id}
@@ -137,12 +142,12 @@ export const InputShortcutsSection: React.FC<InputShortcutsSectionProps> = ({
                     setShortcutConflictMsg(null);
                     updatePreferences((prev) => {
                       const nextCustom = { ...prev.customShortcuts };
-                      const hasPresetMapping =
-                        prev.shortcutPreset !== 'default' &&
-                        prev.shortcutPreset !== 'custom' &&
-                        Boolean(SHORTCUT_PRESET_MAPS[prev.shortcutPreset]?.[meta.id]);
-                      if (hasPresetMapping && meta.defaultCombo) {
-                        nextCustom[meta.id] = meta.defaultCombo;
+                      const presetDefault =
+                        prev.shortcutPreset !== 'default' && prev.shortcutPreset !== 'custom'
+                          ? SHORTCUT_PRESET_MAPS[prev.shortcutPreset]?.[meta.id]
+                          : undefined;
+                      if (presetDefault) {
+                        nextCustom[meta.id] = presetDefault;
                       } else {
                         delete nextCustom[meta.id];
                       }
@@ -150,7 +155,7 @@ export const InputShortcutsSection: React.FC<InputShortcutsSectionProps> = ({
                     });
                   }}
                   className={`px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
-                  title={`既定値 (${formatShortcutComboText(meta.defaultCombo)}) に戻す`}
+                  title={`既定値 (${formatShortcutComboText(presetBaseline)}) に戻す`}
                   aria-label={`${meta.label}を既定値に戻す`}
                 >
                   戻す

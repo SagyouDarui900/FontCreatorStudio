@@ -382,7 +382,7 @@ export const KerningGroupsTab: React.FC<KerningGroupsTabProps> = ({
                           }));
                           onMetricsChanged?.('kerning');
                         }}
-                        className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                        className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
                       />
                       <div className="min-w-0">
                         <div className="font-bold truncate">

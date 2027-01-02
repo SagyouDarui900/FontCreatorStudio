@@ -127,7 +127,7 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
                   title={`未使用の私用領域コード ${suggestedPuaUnicode} を入力`}
                   className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold flex items-center space-x-1 shrink-0 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <Sparkles className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
                   <span className="hidden sm:inline">空きPUA</span>
                 </button>
               )}
@@ -184,7 +184,7 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
               : true;
             const typeClass =
               lig.type === 'liga'
-                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+                ? `${themeClasses.accentBadge} ${themeClasses.accentBorder}`
                 : lig.type === 'rlig'
                 ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
                 : lig.type === 'ccmp'

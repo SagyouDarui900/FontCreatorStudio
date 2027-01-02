@@ -239,7 +239,9 @@ export function useCustomPartsPersistence({
     defaultName: string,
     options?: { overwriteExisting?: boolean; category?: PartCategory }
   ) => {
-    const name = newPartName.trim() || defaultName;
+    const name = options?.overwriteExisting
+      ? defaultName
+      : newPartName.trim() || defaultName;
     if (!name) return;
 
     const existingIndex = customParts.findIndex((p) => p.name === name);

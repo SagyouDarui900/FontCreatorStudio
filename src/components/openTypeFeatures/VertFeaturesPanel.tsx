@@ -185,7 +185,7 @@ export const VertFeaturesPanel: React.FC<VertFeaturesPanelProps> = ({
                 ? { text: '自動.vert', cls: 'bg-sky-500/10 text-sky-600 border-sky-500/30' }
                 : { text: '未作成', cls: 'bg-stone-500/10 text-stone-500 border-stone-500/20' }
               : hasTarget
-              ? { text: '専用字形', cls: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30' }
+              ? { text: '専用字形', cls: `${themeClasses.accentBadge} ${themeClasses.accentBorder}` }
               : hasSource
               ? { text: '自動派生', cls: 'bg-sky-500/10 text-sky-600 border-sky-500/30' }
               : { text: '未作成', cls: 'bg-stone-500/10 text-stone-500 border-stone-500/20' };

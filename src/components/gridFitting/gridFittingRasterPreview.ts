@@ -1,6 +1,24 @@
 import { PathContour } from '../../types';
 import { RenderingMode } from './types';
 
+function parseHexRgb(hex?: string): [number, number, number] | null {
+  if (!hex) return null;
+  const normalized = hex.trim().replace(/^#/, '');
+  const full =
+    normalized.length === 3
+      ? normalized
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : normalized;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
 /**
  * Render low-res raster pixel simulation onto HTML5 canvas
  */
@@ -10,7 +28,8 @@ export function renderRasterPreviewToCanvas(
   selectedPpem: number,
   upm: number,
   renderingMode: RenderingMode,
-  isLight: boolean
+  isLight: boolean,
+  accentHex?: string
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -19,7 +38,7 @@ export function renderRasterPreviewToCanvas(
   const height = canvas.height;
 
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = isLight ? '#f8faf9' : '#0a120c';
+  ctx.fillStyle = isLight ? '#f8faf9' : '#111315';
   ctx.fillRect(0, 0, width, height);
 
   if (!contoursToRender || contoursToRender.length === 0) {
@@ -97,8 +116,9 @@ export function renderRasterPreviewToCanvas(
   const cellSize = width / selectedPpem;
   ctx.imageSmoothingEnabled = false;
 
-  const bgRgb = isLight ? [248, 250, 249] : [10, 18, 12];
-  const inkRgb = isLight ? [20, 30, 25] : [52, 211, 153];
+  const bgRgb = isLight ? [248, 250, 249] : [17, 19, 21];
+  const darkInkRgb = parseHexRgb(accentHex) ?? [52, 211, 153];
+  const inkRgb = isLight ? [20, 30, 25] : darkInkRgb;
 
   for (let py = 0; py < selectedPpem; py++) {
     const y0 = Math.round(py * cellSize);
@@ -151,7 +171,7 @@ export function renderRasterPreviewToCanvas(
 
         ctx.fillStyle = isLight
           ? `rgba(20, 30, 25, ${alpha})`
-          : `rgba(52, 211, 153, ${alpha * 0.9})`;
+          : `rgba(${darkInkRgb[0]}, ${darkInkRgb[1]}, ${darkInkRgb[2]}, ${alpha * 0.9})`;
         ctx.fillRect(x0, y0, cellW, cellH);
       }
     }

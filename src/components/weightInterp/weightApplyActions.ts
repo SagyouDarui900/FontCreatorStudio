@@ -185,7 +185,7 @@ export function executeApplyWeightToProject(params: {
       const shouldClearPixel = Boolean(g.pixelData);
       const computedLsb =
         Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-          ? Math.max(0, Math.round(bbox.minX))
+          ? Math.round(bbox.minX)
           : g.lsb;
       const nextAdvance = adjustAdvanceWidth
         ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
@@ -216,7 +216,7 @@ export function executeApplyWeightToProject(params: {
         const shouldClearPixel = Boolean(g.pixelData);
         const computedLsb =
           Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-            ? Math.max(0, Math.round(bbox.minX))
+            ? Math.round(bbox.minX)
             : g.lsb;
         const nextAdvance = adjustAdvanceWidth
           ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
@@ -350,7 +350,7 @@ export function executeConfirmNewWeightProject(params: {
       advanceWidth: nextAdvance,
       lsb:
         Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-          ? Math.max(0, Math.round(bbox.minX))
+          ? Math.round(bbox.minX)
           : g.lsb,
       modified: true,
     };
@@ -392,7 +392,7 @@ export function executeConfirmNewWeightProject(params: {
           advanceWidth: nextAdvance,
           lsb:
             Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-              ? Math.max(0, Math.round(bbox.minX))
+              ? Math.round(bbox.minX)
               : g.lsb,
           modified: true,
         },

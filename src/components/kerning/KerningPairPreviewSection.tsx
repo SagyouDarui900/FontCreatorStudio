@@ -82,7 +82,7 @@ export const KerningPairComparisonBox: React.FC<KerningPairComparisonBoxProps> =
                 d={contoursToSvgPath(
                   normalizeGlyphContoursWinding(pairGlyphs.leftContours)
                 )}
-                fill={isLight ? '#57534e' : '#6ee7b7'}
+                fill={isLight ? '#57534e' : themeClasses.accentHex}
                 fillRule="nonzero"
                 opacity={0.7}
               />
@@ -93,7 +93,7 @@ export const KerningPairComparisonBox: React.FC<KerningPairComparisonBoxProps> =
                   d={contoursToSvgPath(
                     normalizeGlyphContoursWinding(pairGlyphs.rightContours)
                   )}
-                  fill={isLight ? '#57534e' : '#6ee7b7'}
+                  fill={isLight ? '#57534e' : themeClasses.accentHex}
                   fillRule="nonzero"
                   opacity={0.7}
                 />
@@ -105,7 +105,7 @@ export const KerningPairComparisonBox: React.FC<KerningPairComparisonBoxProps> =
 
       {/* Row 2: With Kerning */}
       <div className="flex items-center gap-3 pt-1 min-w-0">
-        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 w-16 shrink-0 tabular-nums">
+        <span className={`text-[10px] font-bold ${themeClasses.accentText} w-16 shrink-0 tabular-nums`}>
           {currentPairValue > 0 ? `+${currentPairValue}` : currentPairValue} 適用
         </span>
         <div className="h-16 min-w-0 flex-1 flex items-center relative overflow-hidden">
@@ -140,7 +140,7 @@ export const KerningPairComparisonBox: React.FC<KerningPairComparisonBoxProps> =
                 d={contoursToSvgPath(
                   normalizeGlyphContoursWinding(pairGlyphs.leftContours)
                 )}
-                fill={isLight ? '#1c1917' : '#34d399'}
+                fill={isLight ? '#1c1917' : themeClasses.accentHex}
                 fillRule="nonzero"
               />
             )}
@@ -154,7 +154,7 @@ export const KerningPairComparisonBox: React.FC<KerningPairComparisonBoxProps> =
                   d={contoursToSvgPath(
                     normalizeGlyphContoursWinding(pairGlyphs.rightContours)
                   )}
-                  fill={isLight ? '#1c1917' : '#34d399'}
+                  fill={isLight ? '#1c1917' : themeClasses.accentHex}
                   fillRule="nonzero"
                 />
               </g>
@@ -251,7 +251,7 @@ export const KerningSampleTestSection: React.FC<KerningSampleTestSectionProps> =
                 <g key={idx} transform={`translate(${x}, 0)`}>
                   <path
                     d={contoursToSvgPath(normalizeGlyphContoursWinding(contours))}
-                    fill={isLight ? '#1c1917' : '#34d399'}
+                    fill={isLight ? '#1c1917' : themeClasses.accentHex}
                     fillRule="nonzero"
                   />
                 </g>

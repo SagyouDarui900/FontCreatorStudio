@@ -97,6 +97,31 @@ export function findPairKeyInMap(
   return null;
 }
 
+/**
+ * Remove all keys in `map` that resolve to `(leftCode, rightCode)` and return
+ * the first matched key (preferring an already formatted/non-alias key if present).
+ */
+export function stripMatchingKerningPairKeys(
+  map: Record<string, number>,
+  leftCode: number,
+  rightCode: number
+): string | null {
+  let matched: string | null = null;
+  const leftChar = safeCharFromCode(leftCode);
+  const rightChar = safeCharFromCode(rightCode);
+  const formattedKey = leftChar && rightChar ? formatKerningPairKey(leftChar, rightChar) : null;
+  for (const key of Object.keys(map)) {
+    const parsed = parseKerningPairKey(key);
+    if (parsed.left === leftCode && parsed.right === rightCode) {
+      if (matched === null || (formattedKey && key === formattedKey)) {
+        matched = key;
+      }
+      delete map[key];
+    }
+  }
+  return matched;
+}
+
 export function hasDrawableGlyph(glyph: GlyphData | null | undefined): boolean {
   return isGlyphCompleted(glyph);
 }

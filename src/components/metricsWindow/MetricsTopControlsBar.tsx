@@ -89,7 +89,7 @@ export const MetricsTopControlsBar: React.FC<MetricsTopControlsBarProps> = ({
               setSampleText(preset.text);
               setSelectedIndex(0);
             }}
-            className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${themeClasses.border} ${themeClasses.cardBg} ${themeClasses.textMuted} hover:border-emerald-500`}
+            className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${themeClasses.border} ${themeClasses.cardBg} ${themeClasses.textMuted} hover:border-[var(--fcs-selection-color)]`}
           >
             {preset.label}
           </button>
@@ -158,7 +158,7 @@ export const MetricsTopControlsBar: React.FC<MetricsTopControlsBarProps> = ({
           step={4}
           value={displayPx}
           onChange={(e) => setDisplayPx(Number(e.target.value))}
-          className="w-20 accent-emerald-500 cursor-pointer"
+          className="w-20 accent-[var(--fcs-selection-color)] cursor-pointer"
           aria-label="表示サイズ"
         />
         <span className="text-[11px] font-mono tabular-nums w-9 text-right">{displayPx}px</span>

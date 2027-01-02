@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Type, ShieldCheck, Layers, ChevronDown, ChevronUp } from 'lucide-react';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import type { KangxiRadicalFullEntry } from '../../data/kangxi214Radicals';
@@ -63,7 +63,9 @@ export const RadicalsTopControls: React.FC<RadicalsTopControlsProps> = ({
   showNotice,
   baselineY,
   unitsPerEm,
-}) => (
+}) => {
+  const insertingSuggestedRef = useRef(false);
+  return (
   <>
     {/* Smart Suggestion Bar: Automatic constituent radicals for selected character */}
     {suggestedRadicals.length > 0 && (
@@ -86,6 +88,8 @@ export const RadicalsTopControls: React.FC<RadicalsTopControlsProps> = ({
                 key={rad.number}
                 type="button"
                 onClick={() => {
+                  if (insertingSuggestedRef.current) return;
+                  insertingSuggestedRef.current = true;
                   const matched = KANJI_RADICALS.find(
                     (r) => r.char === targetChar || r.char === rad.char
                   );
@@ -125,6 +129,9 @@ export const RadicalsTopControls: React.FC<RadicalsTopControlsProps> = ({
                       }
                       console.error('Suggested radical extraction failed:', err);
                       showNotice('抽出に失敗しました。フォントまたは文字を確認してください');
+                    })
+                    .finally(() => {
+                      insertingSuggestedRef.current = false;
                     });
                 }}
                 className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors flex items-center gap-1 shrink-0 cursor-pointer overflow-hidden ${
@@ -241,4 +248,5 @@ export const RadicalsTopControls: React.FC<RadicalsTopControlsProps> = ({
       )}
     </div>
   </>
-);
+  );
+};

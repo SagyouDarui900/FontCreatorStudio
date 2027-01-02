@@ -1,4 +1,4 @@
-import type { Point } from '../../types';
+import type { Point, StrokePoint } from '../../types';
 
 /**
  * Maps a user-facing stabilizer strength (0..100) to the lazy-string length
@@ -38,4 +38,67 @@ export function stepLazyStringStabilizer(
     x: anchor.x + dx * scale,
     y: anchor.y + dy * scale,
   };
+}
+
+/**
+ * Generates smooth catch-up stroke points from the lagging stabilizer anchor to
+ * the actual pointer release position (`targetPoint`) so strokes terminate where
+ * the user lifted the stylus/mouse instead of stopping up to `stringLength` short.
+ */
+export function computeStabilizerCatchUpPoints(
+  lastPoint: StrokePoint,
+  targetPoint: Point,
+  prevAnchorPoint?: Point | null,
+  stepDistCanvas: number = 4,
+  endPressure?: number
+): StrokePoint[] {
+  const dx = targetPoint.x - lastPoint.x;
+  const dy = targetPoint.y - lastPoint.y;
+  const dist = Math.hypot(dx, dy);
+  if (!Number.isFinite(dist) || dist <= 1e-3) {
+    return [];
+  }
+
+  const ux = dx / dist;
+  const uy = dy / dist;
+
+  // Tangent-preserving quadratic Bézier control point when continuing along a stroke
+  let ctrlX = (lastPoint.x + targetPoint.x) * 0.5;
+  let ctrlY = (lastPoint.y + targetPoint.y) * 0.5;
+  if (prevAnchorPoint) {
+    const vx = lastPoint.x - prevAnchorPoint.x;
+    const vy = lastPoint.y - prevAnchorPoint.y;
+    const vLen = Math.hypot(vx, vy);
+    if (vLen > 1e-3) {
+      const ivx = vx / vLen;
+      const ivy = vy / vLen;
+      const dot = ivx * ux + ivy * uy;
+      if (dot > -0.2) {
+        const ctrlLen = Math.min(dist * 0.45, Math.max(dist * 0.25, vLen * 1.5));
+        ctrlX = lastPoint.x + ivx * ctrlLen;
+        ctrlY = lastPoint.y + ivy * ctrlLen;
+      }
+    }
+  }
+
+  const steps = Math.max(1, Math.min(16, Math.ceil(dist / Math.max(1.5, stepDistCanvas))));
+  const startP = typeof lastPoint.pressure === 'number' ? lastPoint.pressure : 0.5;
+  const finalP = typeof endPressure === 'number' && Number.isFinite(endPressure) ? endPressure : startP;
+  const baseTime = typeof lastPoint.time === 'number' ? lastPoint.time : 0;
+
+  const out: StrokePoint[] = [];
+  for (let s = 1; s <= steps; s++) {
+    const t = s / steps;
+    const omt = 1 - t;
+    const x = omt * omt * lastPoint.x + 2 * omt * t * ctrlX + t * t * targetPoint.x;
+    const y = omt * omt * lastPoint.y + 2 * omt * t * ctrlY + t * t * targetPoint.y;
+    out.push({
+      x,
+      y,
+      pressure: startP + (finalP - startP) * t,
+      time: typeof lastPoint.time === 'number' ? baseTime + s * 4 : undefined,
+      pointerType: lastPoint.pointerType,
+    });
+  }
+  return out;
 }

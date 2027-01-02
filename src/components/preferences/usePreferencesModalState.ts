@@ -137,7 +137,15 @@ export function usePreferencesModalState({
   // interaction ends (picker close / slider release).
   const [accentColorDraft, setAccentColorDraft] = useState<string>(preferences.customAccentColor);
   const accentColorDraftRef = useRef<string>(accentColorDraft);
-  const [fontSizeDraft, setFontSizeDraft] = useState<number>(preferences.uiFontSizePx);
+  const [fontSizeDraft, setFontSizeDraftState] = useState<number>(preferences.uiFontSizePx);
+  const fontSizeDraftRef = useRef<number>(fontSizeDraft);
+  const setFontSizeDraft: React.Dispatch<React.SetStateAction<number>> = useCallback((next) => {
+    setFontSizeDraftState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      fontSizeDraftRef.current = resolved;
+      return resolved;
+    });
+  }, []);
   const accentInputRef = useRef<HTMLInputElement | null>(null);
 
   const commitAccentColor = useCallback(
@@ -155,21 +163,26 @@ export function usePreferencesModalState({
 
   const commitFontSize = useCallback(
     (value: number) => {
-      setFontSizeDraft(value);
+      fontSizeDraftRef.current = value;
+      setFontSizeDraftState(value);
       if (value !== preferences.uiFontSizePx) {
         updatePreferences({ uiFontSizePx: value });
       }
     },
     [preferences.uiFontSizePx, updatePreferences]
   );
+  const commitFontSizeRef = useRef(commitFontSize);
+  commitFontSizeRef.current = commitFontSize;
 
   // Keep the drafts in sync with the committed values when the modal
   // opens or the committed value changes elsewhere (e.g. reset). While
   // dragging, only the draft changes, so this never resets an
   // in-progress value.
   useEffect(() => {
+    accentColorDraftRef.current = preferences.customAccentColor;
     setAccentColorDraft(preferences.customAccentColor);
-    setFontSizeDraft(preferences.uiFontSizePx);
+    fontSizeDraftRef.current = preferences.uiFontSizePx;
+    setFontSizeDraftState(preferences.uiFontSizePx);
   }, [isOpen, preferences.customAccentColor, preferences.uiFontSizePx]);
 
   // The native 'change' event of a color input fires when the picker
@@ -226,10 +239,13 @@ export function usePreferencesModalState({
     ) {
       commitAccentColorRef.current(accentColorDraftRef.current);
     }
+    if (fontSizeDraftRef.current !== preferences.uiFontSizePx) {
+      commitFontSizeRef.current(fontSizeDraftRef.current);
+    }
     setCapturingActionId(null);
     setShortcutConflictMsg(null);
     onClose();
-  }, [preferences.useCustomAccentColor, preferences.customAccentColor, onClose]);
+  }, [preferences.useCustomAccentColor, preferences.customAccentColor, preferences.uiFontSizePx, onClose]);
 
   const handleDeleteCustomCharSet = useCallback(
     (id: string) => {

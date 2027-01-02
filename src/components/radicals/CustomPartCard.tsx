@@ -46,18 +46,20 @@ export const CustomPartCard: React.FC<CustomPartCardProps> = ({
 }) => {
   const hasContours = part.contours && part.contours.length > 0;
 
+  const handleCardActivate = () => {
+    if (hasContours) {
+      handleInsertWithPlacement(part.contours, part.name, part.category, {
+        sourceType: 'customPart',
+        sourceId: part.id,
+      });
+    } else {
+      showNotice(`「${part.name}」には輪郭が未登録です。「文字割当」を押してください`);
+    }
+  };
+
   return (
     <div
-      onClick={() => {
-        if (hasContours) {
-          handleInsertWithPlacement(part.contours, part.name, part.category, {
-            sourceType: 'customPart',
-            sourceId: part.id,
-          });
-        } else {
-          showNotice(`「${part.name}」には輪郭が未登録です。「文字割当」を押してください`);
-        }
-      }}
+      onClick={handleCardActivate}
       title={hasContours ? `${part.name} をキャンバスに挿入` : `${part.name}（未割当の名前枠）`}
       className={`relative flex flex-col justify-between ${
         gridDensity === 'compact' ? 'p-1.5' : 'p-2'
@@ -126,24 +128,34 @@ export const CustomPartCard: React.FC<CustomPartCardProps> = ({
       {hasContours ? (
         /* Vector Contour Preview */
         <div className="flex flex-col items-center min-w-0">
-          <div
-            className={`shrink-0 ${
-              gridDensity === 'large'
-                ? 'w-14 h-14'
-                : gridDensity === 'compact'
-                ? 'w-8 h-8'
-                : 'w-11 h-11'
-            } flex items-center justify-center p-0.5 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] rounded border border-stone-100 dark:border-stone-800/60 overflow-hidden`}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleCardActivate();
+            }}
+            aria-label={`${part.name} をキャンバスに挿入`}
+            className="w-full flex flex-col items-center min-w-0 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-[var(--fcs-selection-color)]"
           >
-            <GlyphPreviewSvg
-              contours={part.contours}
-              fill={isLight ? '#1f2937' : '#ecfdf5'}
-              className="w-full h-full"
-            />
-          </div>
-          <span className="text-[9.5px] sm:text-[10px] font-bold mt-1 text-center w-full leading-[1.25] break-words line-clamp-2">
-            {part.name}
-          </span>
+            <div
+              className={`shrink-0 ${
+                gridDensity === 'large'
+                  ? 'w-14 h-14'
+                  : gridDensity === 'compact'
+                  ? 'w-8 h-8'
+                  : 'w-11 h-11'
+              } flex items-center justify-center p-0.5 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] rounded border border-stone-100 dark:border-stone-800/60 overflow-hidden`}
+            >
+              <GlyphPreviewSvg
+                contours={part.contours}
+                fill={isLight ? '#1f2937' : '#ecfdf5'}
+                className="w-full h-full"
+              />
+            </div>
+            <span className="text-[9.5px] sm:text-[10px] font-bold mt-1 text-center w-full leading-[1.25] break-words line-clamp-2">
+              {part.name}
+            </span>
+          </button>
           <select
             value={part.category ?? 'other'}
             onClick={(e) => e.stopPropagation()}
@@ -163,9 +175,17 @@ export const CustomPartCard: React.FC<CustomPartCardProps> = ({
       ) : (
         /* Minimal Name Frame Badge & Actions */
         <div className="flex-1 flex flex-col justify-between gap-1.5 min-w-0">
-          <span className="text-[10px] font-bold text-stone-800 dark:text-emerald-100 text-center w-full leading-[1.25] break-words line-clamp-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleCardActivate();
+            }}
+            aria-label={`${part.name}（未割当の名前枠）`}
+            className="text-[10px] font-bold text-stone-800 dark:text-emerald-100 text-center w-full leading-[1.25] break-words line-clamp-2 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-[var(--fcs-selection-color)]"
+          >
             {part.name}
-          </span>
+          </button>
           <select
             value={part.category ?? 'other'}
             onClick={(e) => e.stopPropagation()}

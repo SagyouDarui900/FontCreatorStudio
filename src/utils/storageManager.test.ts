@@ -3,6 +3,10 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import {
   clearNonEssentialCache,
   createLocalSnapshot,
+  deleteStorageBreakdownItem,
+  getStorageUsageBreakdown,
+  LAST_AUTOSAVE_TIMESTAMP_KEY,
+  LAST_BACKUP_TIMESTAMP_KEY,
   listNonEssentialCacheTargets,
   listSnapshots,
   NON_ESSENTIAL_CACHE_TARGETS,
@@ -126,6 +130,49 @@ describe('createLocalSnapshot quota handling', () => {
     expect(localStorage.getItem(existingAutoKey)).not.toBeNull();
     const indexRaw = localStorage.getItem(SNAPSHOTS_INDEX_KEY);
     expect(indexRaw).toContain(existingAuto.snapshot!.id);
+  });
+});
+
+describe('getStorageUsageBreakdown & prefs sync dispatch', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('marks backup/autosave timestamps non-removable and allows usedPercentage above 100%', () => {
+    localStorage.setItem(LAST_BACKUP_TIMESTAMP_KEY, String(Date.now()));
+    localStorage.setItem(LAST_AUTOSAVE_TIMESTAMP_KEY, String(Date.now()));
+    // Multi-byte UTF-8 string: 2M UTF-16 code units (< jsdom's 5M limit) = 6MB UTF-8 bytes (> 5MB limit)
+    const huge = 'あ'.repeat(2_000_000);
+    localStorage.setItem('font_editor_project_data_v2', huge);
+
+    const breakdown = getStorageUsageBreakdown();
+    expect(breakdown.usedPercentage).toBeGreaterThan(100);
+    const backupItem = breakdown.items.find((i) => i.key === LAST_BACKUP_TIMESTAMP_KEY);
+    const autosaveItem = breakdown.items.find((i) => i.key === LAST_AUTOSAVE_TIMESTAMP_KEY);
+    expect(backupItem?.removable).toBe(false);
+    expect(autosaveItem?.removable).toBe(false);
+  });
+
+  it('dispatches fcs_local_prefs_changed with cleared keys on deleteStorageBreakdownItem and clearNonEssentialCache', () => {
+    localStorage.setItem('fcs_glyph_overlay', JSON.stringify({ enabled: true }));
+    localStorage.setItem('fcs_grid_settings', JSON.stringify({ gridSize: 200 }));
+
+    const events: string[][] = [];
+    const listener = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }>).detail;
+      if (detail?.keys) events.push(detail.keys);
+    };
+    window.addEventListener('fcs_local_prefs_changed', listener);
+
+    deleteStorageBreakdownItem('fcs_grid_settings');
+    clearNonEssentialCache();
+
+    window.removeEventListener('fcs_local_prefs_changed', listener);
+    expect(events).toEqual([['fcs_grid_settings'], ['fcs_glyph_overlay']]);
   });
 });
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FormattedLayoutResult } from '../../utils/mojikumiEngine';
 import { getVerticalGlyphStyle, getMojikumiBoxAlignClass } from '../../utils/mojikumiVertical';
+import type { ThemeClasses } from '../../utils/theme';
 import { groupTateChuYoko } from './BookSpreadView';
 import { MOJIKUMI_Q_TO_PX, isMissingDrawnChar } from './mojikumiScale';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -16,6 +17,7 @@ interface AkiryoCompareViewProps {
   showGrid: boolean;
   isVertical: boolean;
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   fontFamily: string;
   zoom: number;
   useVert?: boolean;
@@ -34,6 +36,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
   showGrid,
   isVertical,
   isLight,
+  themeClasses,
   fontFamily,
   zoom,
   useVert = false,
@@ -263,10 +266,10 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
       id: 'beta',
       title: 'ベタ組み (Solid)',
       badge: 'JIS X 4051 規範',
-      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
+      badgeColor: themeClasses?.accentBadge || 'bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-200',
       desc: '全角仮想ボディ均等配置。句読点後の最小アキを確保し、一定のリズム感で読ませる本文標準。',
       layout: betaLayout,
-      borderActive: 'border-emerald-500/40',
+      borderActive: themeClasses?.accentBorder || 'border-stone-500/40',
     },
     {
       id: 'tsume',
@@ -296,7 +299,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           onClick={() => setMobileTab('all')}
           className={`flex-1 min-w-0 px-1 truncate whitespace-nowrap py-2 min-h-[38px] rounded-md font-bold transition-colors ${
             mobileTab === 'all'
-              ? 'bg-white dark:bg-stone-800 text-emerald-800 dark:text-emerald-300'
+              ? `bg-white dark:bg-stone-800 ${themeClasses?.accentText || 'text-[var(--fcs-selection-color)]'}`
               : 'text-stone-500'
           }`}
         >
@@ -306,7 +309,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           onClick={() => setMobileTab('beta')}
           className={`flex-1 min-w-0 px-1 truncate whitespace-nowrap py-2 min-h-[38px] rounded-md font-bold transition-colors ${
             mobileTab === 'beta'
-              ? 'bg-white dark:bg-stone-800 text-emerald-800 dark:text-emerald-300'
+              ? `bg-white dark:bg-stone-800 ${themeClasses?.accentText || 'text-[var(--fcs-selection-color)]'}`
               : 'text-stone-500'
           }`}
         >

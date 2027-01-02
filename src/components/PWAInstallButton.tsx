@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Download, ExternalLink, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -33,6 +33,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const guideDialogRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const resolvedTheme: ThemeMode = theme ?? (isLight ? 'light' : 'dark');
   const themeClasses = getThemeClasses(resolvedTheme);
@@ -60,13 +69,22 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const handleCopyUrl = async () => {
     if (typeof window === 'undefined') return;
     const ok = await copyTextToClipboard(window.location.href);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
     if (ok) {
       setCopyError(false);
       setCopiedUrl(true);
-      setTimeout(() => setCopiedUrl(false), 2500);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedUrl(false);
+      }, 2500);
     } else {
       setCopyError(true);
-      setTimeout(() => setCopyError(false), 2500);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopyError(false);
+      }, 2500);
     }
   };
 

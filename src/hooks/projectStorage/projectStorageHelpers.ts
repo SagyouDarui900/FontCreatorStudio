@@ -162,6 +162,40 @@ export const MAX_INDEXEDDB_AUTO_SAVE_RETRIES = 3;
 export const INDEXEDDB_AUTO_SAVE_RETRY_DELAY_MS = 5000;
 export const AUTO_SAVE_ERROR_TOAST_THROTTLE_MS = 120000;
 export const LOCAL_STORAGE_SAFE_JSON_BYTES = 1_500_000;
+export const OVERSIZED_INFO_SESSION_KEY = 'fcs_oversized_idb_notified_projects';
+
+export function hasSessionNotifiedOversizedProject(projectId: string): boolean {
+  if (!projectId) return false;
+  try {
+    if (typeof sessionStorage === 'undefined') return false;
+    const raw = sessionStorage.getItem(OVERSIZED_INFO_SESSION_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.includes(projectId);
+  } catch {
+    return false;
+  }
+}
+
+export function markSessionNotifiedOversizedProject(projectId: string): void {
+  if (!projectId) return;
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const raw = sessionStorage.getItem(OVERSIZED_INFO_SESSION_KEY);
+    const prev: string[] = (() => {
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((item): item is string => typeof item === 'string')
+        : [];
+    })();
+    if (prev.includes(projectId)) return;
+    const next = [...prev.slice(-49), projectId];
+    sessionStorage.setItem(OVERSIZED_INFO_SESSION_KEY, JSON.stringify(next));
+  } catch {
+    // ignore sessionStorage / private mode errors
+  }
+}
 
 function estimateContourArrayStorageBytes(contours?: { nodes: unknown[] }[]): number {
   if (!contours || contours.length === 0) return 0;

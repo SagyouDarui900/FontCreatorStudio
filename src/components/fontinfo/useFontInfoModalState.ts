@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FontMetadata, FontProject } from '../../types';
 import { DEFAULT_ASCENDER } from '../../utils/font/constants';
 import { scaleMetadataForUpm } from '../../utils/font/upmScaling';
@@ -96,6 +96,17 @@ export function useFontInfoModalState({
   const [scaleGlyphsOnResize, setScaleGlyphsOnResize] = useState<boolean>(true);
   const familyNameInputRef = useRef<HTMLInputElement>(null);
   const styleNameInputRef = useRef<HTMLInputElement>(null);
+  const ascenderInputRef = useRef<HTMLInputElement>(null);
+  const descenderInputRef = useRef<HTMLInputElement>(null);
+  const downloadTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (downloadTimerRef.current !== null) {
+        window.clearTimeout(downloadTimerRef.current);
+      }
+    };
+  }, []);
 
   const isTopModal = useIsTopModal();
 
@@ -189,7 +200,13 @@ export function useFontInfoModalState({
 
       if (res.success) {
         setIsDownloaded(true);
-        setTimeout(() => setIsDownloaded(false), 3000);
+        if (downloadTimerRef.current !== null) {
+          window.clearTimeout(downloadTimerRef.current);
+        }
+        downloadTimerRef.current = window.setTimeout(() => {
+          downloadTimerRef.current = null;
+          setIsDownloaded(false);
+        }, 3000);
 
         if (onShowToast) {
           onShowToast(`バックアップ『${res.filename}』を保存しました`, 'success');
@@ -267,11 +284,13 @@ export function useFontInfoModalState({
     const desc = formData.descender;
     if (typeof asc !== 'number' || !Number.isFinite(asc) || asc <= 0) {
       setActiveTab('info');
+      requestAnimationFrame(() => ascenderInputRef.current?.focus());
       onShowToast?.('アセンダ (Ascender) は 1 以上の数値を指定してください', 'warning');
       return;
     }
     if (typeof desc !== 'number' || !Number.isFinite(desc) || desc >= 0) {
       setActiveTab('info');
+      requestAnimationFrame(() => descenderInputRef.current?.focus());
       onShowToast?.('ディセンダ (Descender) は負の数値（-1 以下）を指定してください', 'warning');
       return;
     }
@@ -402,6 +421,8 @@ export function useFontInfoModalState({
     setScaleGlyphsOnResize,
     familyNameInputRef,
     styleNameInputRef,
+    ascenderInputRef,
+    descenderInputRef,
     glyphCount,
     ivsCount,
     internalGlyphCount,

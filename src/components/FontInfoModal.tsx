@@ -86,6 +86,8 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
     setScaleGlyphsOnResize,
     familyNameInputRef,
     styleNameInputRef,
+    ascenderInputRef,
+    descenderInputRef,
     glyphCount,
     ivsCount,
     internalGlyphCount,
@@ -251,6 +253,8 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
               handleNonUpmFormDataChange={handleNonUpmFormDataChange}
               familyNameInputRef={familyNameInputRef}
               styleNameInputRef={styleNameInputRef}
+              ascenderInputRef={ascenderInputRef}
+              descenderInputRef={descenderInputRef}
               glyphCount={glyphCount}
               ivsCount={ivsCount}
               internalGlyphCount={internalGlyphCount}

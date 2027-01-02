@@ -150,7 +150,7 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, snapVertical: e.target.checked }))
                 }
-                className="w-4 h-4 accent-emerald-600 rounded"
+                className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded"
               />
             </label>
 
@@ -162,7 +162,7 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, snapHorizontal: e.target.checked }))
                 }
-                className="w-4 h-4 accent-emerald-600 rounded"
+                className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded"
               />
             </label>
 
@@ -174,7 +174,7 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, snapMetrics: e.target.checked }))
                 }
-                className="w-4 h-4 accent-emerald-600 rounded"
+                className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded"
               />
             </label>
 
@@ -186,7 +186,7 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, adjustHandles: e.target.checked }))
                 }
-                className="w-4 h-4 accent-emerald-600 rounded"
+                className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded"
               />
             </label>
           </div>

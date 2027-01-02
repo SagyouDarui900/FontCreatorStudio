@@ -37,7 +37,9 @@ export interface MultiAxisVariableTabProps {
   axes: MultiAxisConfigItem[];
   onChangeAxes: (next: MultiAxisConfigItem[]) => void;
   masterProjects: Partial<Record<ExternalMasterSlot, FontProject>>;
-  onChangeMasterProjects: (next: Partial<Record<ExternalMasterSlot, FontProject>>) => void;
+  onChangeMasterProjects: React.Dispatch<
+    React.SetStateAction<Partial<Record<ExternalMasterSlot, FontProject>>>
+  >;
   setProject?: React.Dispatch<React.SetStateAction<FontProject>>;
   onShowToast?: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
 }
@@ -76,17 +78,21 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
   const designspaceInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!project.glyphs[previewCharUnicode] && nonEmptyGlyphs.length > 0) {
+    const current = project.glyphs[previewCharUnicode];
+    if (resolveGlyphContours(current).length === 0 && nonEmptyGlyphs.length > 0) {
       setPreviewCharUnicode(nonEmptyGlyphs[0].unicode);
     }
-  }, [nonEmptyGlyphs, previewCharUnicode, project.glyphs]);
+  }, [nonEmptyGlyphs, previewCharUnicode, project.glyphs, resolveGlyphContours]);
 
   const compatReport = useMemo(
     () => analyzeMultiAxisCompatibility(project, masterProjects),
     [project, masterProjects]
   );
 
-  const previewGlyph = project.glyphs[previewCharUnicode] ?? nonEmptyGlyphs[0] ?? null;
+  const previewGlyph =
+    resolveGlyphContours(project.glyphs[previewCharUnicode]).length > 0
+      ? project.glyphs[previewCharUnicode]
+      : nonEmptyGlyphs[0] ?? null;
 
   const previewData = useMemo(
     () =>
@@ -163,7 +169,7 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
           onShowToast?.('無効なプロジェクトJSONです', 'error');
           return;
         }
-        onChangeMasterProjects({ ...masterProjects, [slot]: validated });
+        onChangeMasterProjects((prev) => ({ ...prev, [slot]: validated }));
         onShowToast?.(`${slot} マスター (${validated.metadata.familyName || file.name}) を読み込みました`, 'success');
       } catch {
         onShowToast?.('マスターJSONの読み込みに失敗しました', 'error');
@@ -298,7 +304,7 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                         type="checkbox"
                         checked={ax.enabled}
                         onChange={(e) => updateAxis(ax.tag, { enabled: e.target.checked })}
-                        className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                        className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
                       />
                       <span className="text-xs font-bold truncate">{meta.title}</span>
                     </label>
@@ -317,7 +323,12 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                         min={meta.boundMin}
                         max={ax.defaultValue}
                         step={meta.step}
-                        onChange={(e) => updateAxis(ax.tag, { minValue: Number(e.target.value) })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw.trim() === '') return;
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed)) updateAxis(ax.tag, { minValue: parsed });
+                        }}
                         className={`w-full px-2 py-1 rounded border font-mono tabular-nums text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
                       />
                     </label>
@@ -330,7 +341,12 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                         min={ax.minValue}
                         max={ax.maxValue}
                         step={meta.step}
-                        onChange={(e) => updateAxis(ax.tag, { defaultValue: Number(e.target.value) })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw.trim() === '') return;
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed)) updateAxis(ax.tag, { defaultValue: parsed });
+                        }}
                         className={`w-full px-2 py-1 rounded border font-mono tabular-nums text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
                       />
                     </label>
@@ -343,7 +359,12 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                         min={ax.defaultValue}
                         max={meta.boundMax}
                         step={meta.step}
-                        onChange={(e) => updateAxis(ax.tag, { maxValue: Number(e.target.value) })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw.trim() === '') return;
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed)) updateAxis(ax.tag, { maxValue: parsed });
+                        }}
                         className={`w-full px-2 py-1 rounded border font-mono tabular-nums text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
                       />
                     </label>

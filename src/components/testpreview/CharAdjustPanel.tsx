@@ -49,6 +49,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
     setShowLivePreviewBox,
     isSelectedGlyphDeleted,
     handleJumpToMainEditor,
+    themeClasses,
   } = state;
 
   const panelContent = (
@@ -57,13 +58,14 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
       <CharAdjustHeader project={project} state={state} />
 
       {!selectedCharInfo ? (
-        <CharAdjustNoSelection />
+        <CharAdjustNoSelection accentTextClass={themeClasses.accentText} />
       ) : !activeGlyph || activeGlyphContours.length === 0 ? (
         <CharAdjustMissingGlyph
           charLabel={selectedCharInfo.char}
           isLight={isLight}
           isSelectedGlyphDeleted={isSelectedGlyphDeleted}
           hasEditCallback={Boolean(onSelectGlyphForEdit)}
+          accentBtnClass={themeClasses.accentBtn}
           onJumpToMainEditor={handleJumpToMainEditor}
         />
       ) : (
@@ -77,7 +79,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
               </div>
             )}
             {isPixelOnlyActiveGlyph && (
-              <div className="px-2.5 py-2 rounded-lg border border-emerald-400/50 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 text-[11px] leading-relaxed">
+              <div className={`px-2.5 py-2 rounded-lg border text-[11px] leading-relaxed ${themeClasses.accentBadge}`}>
                 ドット絵グリフとして生成済みです。形状変更はドットスタジオまたはメイン編集で行えます。
               </div>
             )}
@@ -86,6 +88,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
               unitsPerEm={project.metadata.unitsPerEm}
               ascender={project.metadata.ascender}
               isLight={isLight}
+              accentTextClass={themeClasses.accentText}
               showLivePreviewBox={showLivePreviewBox}
               onToggleShowLivePreviewBox={() => setShowLivePreviewBox(!showLivePreviewBox)}
               livePreviewContours={livePreviewContours}
@@ -111,11 +114,9 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
   if (isMobileScreen) {
     return (
       <div
-        className={`w-full h-full flex flex-col overflow-y-auto p-3.5 pb-20 transition-colors custom-scrollbar ${
-          isLight
-            ? 'bg-[var(--fcs-surface-subtle)] text-stone-800'
-            : 'bg-[var(--fcs-surface-inset)] text-emerald-100'
-        } ${mobileTab !== 'adjust' ? 'hidden md:flex' : 'flex'}`}
+        className={`w-full h-full flex flex-col overflow-y-auto p-3.5 pb-20 transition-colors custom-scrollbar bg-[var(--fcs-surface-subtle)] text-[var(--fcs-text)] ${
+          mobileTab !== 'adjust' ? 'hidden md:flex' : 'flex'
+        }`}
       >
         {panelContent}
       </div>
@@ -126,11 +127,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
     return (
       <aside
         style={{ width: `${rightAdjusterWidth}px` }}
-        className={`border-l shrink-0 flex flex-col h-full overflow-y-auto p-3 sm:p-3.5 transition-colors z-20 shadow-xl custom-scrollbar max-w-full ${
-          isLight
-            ? 'bg-white/95 border-stone-200 text-stone-800'
-            : 'bg-[var(--fcs-surface-inset)]/95 border-[var(--fcs-border)] text-emerald-100'
-        }`}
+        className="border-l shrink-0 flex flex-col h-full overflow-y-auto p-3 sm:p-3.5 transition-colors z-20 shadow-xl custom-scrollbar max-w-full bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text)]"
       >
         {panelContent}
       </aside>
@@ -140,12 +137,8 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
   return (
     <div
       style={{ left: `${floatingPos.x}px`, top: `${floatingPos.y}px`, width: `${rightAdjusterWidth}px` }}
-      className={`absolute z-40 max-h-[calc(100%-2rem)] rounded-2xl border shadow-2xl flex flex-col p-3 sm:p-3.5 transition-shadow ${
-        isDragging ? ' ring-2 ring-emerald-500 cursor-grabbing' : ''
-      } ${
-        isLight
-          ? 'bg-white border-stone-200 text-stone-800 '
-          : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100 '
+      className={`absolute z-40 max-h-[calc(100%-2rem)] rounded-2xl border shadow-2xl flex flex-col p-3 sm:p-3.5 transition-shadow bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text)] ${
+        isDragging ? 'ring-2 ring-[var(--fcs-selection-color)] cursor-grabbing' : ''
       }`}
     >
       {panelContent}
@@ -156,10 +149,10 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
         onPointerMove={handleRightResizePointerMove}
         onPointerUp={handleRightResizePointerUp}
         onDoubleClick={() => setRightAdjusterWidth(300)}
-        className="absolute top-0 bottom-0 right-0 w-1.5 hover:w-2 bg-transparent hover:bg-emerald-500/40 active:bg-emerald-500 cursor-col-resize shrink-0 transition-[width,background-color] z-30 group flex items-center justify-center select-none rounded-r-2xl"
+        className="absolute top-0 bottom-0 right-0 w-1.5 hover:w-2 bg-transparent hover:bg-[color-mix(in_srgb,var(--fcs-selection-color)_40%,transparent)] active:bg-[var(--fcs-selection-color)] cursor-col-resize shrink-0 transition-[width,background-color] z-30 group flex items-center justify-center select-none rounded-r-2xl"
         title="ドラッグで小窓の幅を調整 (ダブルクリックで初期幅300pxにリセット)"
       >
-        <div className="w-0.5 h-8 bg-stone-300 dark:bg-stone-700 group-hover:bg-emerald-400 rounded-full" />
+        <div className="w-0.5 h-8 bg-[var(--fcs-border-strong)] group-hover:bg-[var(--fcs-selection-color)] rounded-full" />
       </div>
     </div>
   );

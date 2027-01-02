@@ -103,6 +103,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
 
         <RadicalStudioWorkspace
           isLight={isLight}
+          themeClasses={themeClasses}
           project={project}
           selectedChar={selectedChar}
           selectedUnicode={selectedUnicode}

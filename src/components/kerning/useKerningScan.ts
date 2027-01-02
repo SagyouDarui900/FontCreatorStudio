@@ -44,6 +44,17 @@ export function useKerningScan({
   const [scanThresholdUnits, setScanThresholdUnits] = useState<number>(() =>
     Math.max(10, Math.round(20 * emScale))
   );
+  const prevEmScaleRef = useRef(emScale);
+  useEffect(() => {
+    const prev = prevEmScaleRef.current;
+    if (prev !== emScale && Number.isFinite(emScale) && emScale > 0 && prev > 0) {
+      const ratio = emScale / prev;
+      prevEmScaleRef.current = emScale;
+      setScanThresholdUnits((curr) => Math.max(10, Math.round(curr * ratio)));
+    } else {
+      prevEmScaleRef.current = emScale;
+    }
+  }, [emScale]);
   const [scanFilter, setScanFilter] = useState<KerningScanFilter>('all');
   const [scanSelectedKeys, setScanSelectedKeys] = useState<Set<string>>(() => new Set());
   const [scanRefreshNonce, setScanRefreshNonce] = useState<number>(0);

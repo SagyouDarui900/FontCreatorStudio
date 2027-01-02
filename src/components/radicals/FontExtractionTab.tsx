@@ -60,17 +60,18 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
   baselineY,
   unitsPerEm,
 }) => {
+  const previewCategory =
+    extractRegion !== 'full' ? extractRegion : categoryFilter !== 'all' ? categoryFilter : 'other';
+
   const previewGroups = useMemo(() => {
     if (isExtracting || extractedContours.length === 0) return [];
-    const fallbackCategory =
-      extractRegion !== 'full' ? extractRegion : categoryFilter !== 'all' ? categoryFilter : 'other';
     return groupContoursForRendering(
-      transformContoursForPlacement(extractedContours, placement, fallbackCategory, {
+      transformContoursForPlacement(extractedContours, placement, previewCategory, {
         baselineY,
         unitsPerEm,
       })
     );
-  }, [isExtracting, extractedContours, placement, extractRegion, categoryFilter, baselineY, unitsPerEm]);
+  }, [isExtracting, extractedContours, placement, previewCategory, baselineY, unitsPerEm]);
 
   return (
     <div className="flex-1 flex flex-col min-h-0 p-3 pb-28 sm:pb-8 space-y-3 overflow-y-auto">
@@ -128,7 +129,6 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
               type="button"
               onClick={() => {
                 setExtractChar(p.char);
-                onPerformExtraction(p.char, extractRegion);
               }}
               className={`px-2 py-0.5 rounded border text-xs font-semibold transition-colors cursor-pointer ${
                 extractChar === p.char
@@ -243,7 +243,6 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
               onClick={() => {
                 const reg = item.id as 'full' | 'hen' | 'tsukuri' | 'kanmuri' | 'ashi';
                 setExtractRegion(reg);
-                onPerformExtraction(extractChar, reg);
               }}
               className={`flex-1 min-w-fit py-1 px-2 rounded border text-center whitespace-nowrap transition-colors cursor-pointer ${
                 extractRegion === item.id
@@ -274,7 +273,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
           step={0.05}
           value={extractSmoothing}
           onChange={(e) => setExtractSmoothing(Number(e.target.value))}
-          className="w-full accent-emerald-700 cursor-pointer"
+          className="w-full accent-[var(--fcs-selection-color)] cursor-pointer"
           title="0 (平滑化なし) から 0.85 (強め) の範囲で抽出時の平滑化を調整します"
         />
         <div className="flex justify-between text-[9px] text-stone-400">
@@ -315,7 +314,13 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
       <div className="grid grid-cols-2 gap-1.5 pt-1">
         <button
           type="button"
-          onClick={() => onInsertWithPlacement(extractedContours)}
+          onClick={() =>
+            onInsertWithPlacement(
+              extractedContours,
+              `抽出_${extractChar}_${extractRegion !== 'full' ? extractRegion : '全体'}`,
+              previewCategory
+            )
+          }
           disabled={extractedContours.length === 0}
           className={`min-w-0 overflow-hidden py-2 px-2 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 shadow-sm transition-colors cursor-pointer ${
             extractedContours.length > 0

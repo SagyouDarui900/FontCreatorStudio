@@ -113,8 +113,8 @@ export function buildHheaTableBytes(metrics: HheaMetrics): Uint8Array {
   view.setInt16(12, clampInt16(metrics.minLeftSideBearing), false);
   view.setInt16(14, clampInt16(metrics.minRightSideBearing), false);
   view.setInt16(16, clampInt16(metrics.xMaxExtent), false);
-  view.setInt16(18, 1, false); // caretSlopeRise
-  view.setInt16(20, 0, false); // caretSlopeRun
+  view.setInt16(18, clampInt16(metrics.caretSlopeRise ?? 1), false); // caretSlopeRise
+  view.setInt16(20, clampInt16(metrics.caretSlopeRun ?? 0), false); // caretSlopeRun
   view.setInt16(22, 0, false); // caretOffset
   // reserved1..4 (24..31) stay 0
   view.setInt16(32, 0, false); // metricDataFormat

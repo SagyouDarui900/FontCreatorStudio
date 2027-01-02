@@ -222,11 +222,11 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
   const lineGapPx = Math.max(0, Math.round((lineFeedH - fontSizeQ) * MOJIKUMI_Q_TO_PX * zoom));
 
   // Classic manuscript ruled colors
-  const paperBg = isLight ? 'bg-[#faf7ee]' : 'bg-[#152017]';
-  const gridColor = isLight ? 'border-emerald-600/30' : 'border-emerald-500/25';
+  const paperBg = isLight ? 'bg-[#faf7ee]' : 'bg-[#171918]';
+  const gridColor = isLight ? 'border-stone-500/35' : 'border-stone-500/30';
   const headerBorder = isLight
-    ? 'border-emerald-700/40 text-emerald-950'
-    : 'border-emerald-500/40 text-emerald-300';
+    ? 'border-stone-600/45 text-stone-800'
+    : 'border-stone-500/40 text-stone-200';
   const textColor = isLight ? 'text-[#1e2a22]' : 'text-[#e6f4ea]';
 
   const renderCellContent = (cell: ManuscriptCell) => {
@@ -315,7 +315,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
 
         {/* Small cell center guide */}
         {showGrid && (
-          <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-dashed border-emerald-600/10 dark:border-emerald-400/10 pointer-events-none" />
+          <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-dashed border-stone-500/15 dark:border-stone-400/15 pointer-events-none" />
         )}
       </div>
     );
@@ -385,7 +385,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
 
         {/* Multi-sheet Pager */}
         {sheets.length > 1 && (
-          <div className="w-full mb-3 flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs">
+          <div className="w-full mb-3 flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-stone-500/10 border border-stone-500/25 text-xs">
             <span className="font-mono text-[11px] font-bold">
               原稿用紙 第 {safeSheetIdx + 1} 枚 / {sheets.length} 枚（計 {layout.totalChars} 文字）
             </span>
@@ -394,7 +394,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
                 type="button"
                 disabled={safeSheetIdx === 0}
                 onClick={() => setSheetIdx((p) => Math.max(0, p - 1))}
-                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-emerald-600/30 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-stone-500/35 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>前枚</span>
@@ -403,7 +403,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
                 type="button"
                 disabled={safeSheetIdx >= sheets.length - 1}
                 onClick={() => setSheetIdx((p) => Math.min(sheets.length - 1, p + 1))}
-                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-emerald-600/30 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-stone-500/35 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
               >
                 <span>次枚</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -421,7 +421,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
           >
             <div
               dir="ltr"
-              className="w-max mx-auto relative flex items-center justify-center border-2 border-emerald-700/50 dark:border-emerald-500/50 bg-white/40 dark:bg-black/20 p-2 pb-4 rounded-lg"
+              className="w-max mx-auto relative flex items-center justify-center border-2 border-stone-600/50 dark:border-stone-500/50 bg-white/40 dark:bg-black/20 p-2 pb-4 rounded-lg"
               style={{ fontFeatureSettings: vertFeatureSettings }}
             >
               <div className="flex flex-row-reverse items-start">
@@ -430,10 +430,10 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
 
                 {/* Traditional Fish Tail Center (魚尾) Margin */}
                 <div
-                  className="flex flex-col items-center justify-between border-x-2 border-emerald-700/50 dark:border-emerald-500/50 bg-emerald-50/50 dark:bg-emerald-950/40 px-1 py-2 mx-1 select-none"
+                  className="flex flex-col items-center justify-between border-x-2 border-stone-600/50 dark:border-stone-500/50 bg-stone-500/5 dark:bg-stone-900/40 px-1 py-2 mx-1 select-none"
                   style={{ width: `${Math.max(22, cellSizePx * 0.9)}px`, height: `${cellSizePx * 20}px` }}
                 >
-                  <div className="text-[9px] font-serif text-emerald-800 dark:text-emerald-300 tracking-widest flex flex-col items-center">
+                  <div className="text-[9px] font-serif text-stone-700 dark:text-stone-300 tracking-widest flex flex-col items-center">
                     <span>二</span>
                     <span>十</span>
                     <span>×</span>
@@ -441,8 +441,8 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
                     <span>十</span>
                   </div>
                   {/* Fish tail diamond symbol */}
-                  <div className="w-2.5 h-2.5 rotate-45 border border-emerald-600 dark:border-emerald-400 bg-emerald-700 dark:bg-emerald-300" />
-                  <div className="text-[9px] font-serif text-emerald-800 dark:text-emerald-300 tracking-widest flex flex-col items-center">
+                  <div className="w-2.5 h-2.5 rotate-45 border border-stone-600 dark:border-stone-400 bg-[var(--fcs-selection-color)]" />
+                  <div className="text-[9px] font-serif text-stone-700 dark:text-stone-300 tracking-widest flex flex-col items-center">
                     <span>四</span>
                     <span>百</span>
                     <span>字</span>
@@ -462,7 +462,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
             style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' }}
           >
             <div
-              className="w-max mx-auto relative flex flex-col items-center justify-center border-2 border-emerald-700/50 dark:border-emerald-500/50 bg-white/40 dark:bg-black/20 p-2 pr-4 rounded-lg"
+              className="w-max mx-auto relative flex flex-col items-center justify-center border-2 border-stone-600/50 dark:border-stone-500/50 bg-white/40 dark:bg-black/20 p-2 pr-4 rounded-lg"
               style={{ fontFeatureSettings: vertFeatureSettings }}
             >
               <div className="flex flex-col items-center">
@@ -471,14 +471,14 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
 
                 {/* Traditional Fish Tail Center (魚尾) Margin, horizontal */}
                 <div
-                  className="flex flex-row items-center justify-between border-y-2 border-emerald-700/50 dark:border-emerald-500/50 bg-emerald-50/50 dark:bg-emerald-950/40 px-2 py-1 my-1 select-none"
+                  className="flex flex-row items-center justify-between border-y-2 border-stone-600/50 dark:border-stone-500/50 bg-stone-500/5 dark:bg-stone-900/40 px-2 py-1 my-1 select-none"
                   style={{ width: `${cellSizePx * 20}px`, height: `${Math.max(22, cellSizePx * 0.9)}px` }}
                 >
-                  <div className="text-[9px] font-serif text-emerald-800 dark:text-emerald-300 tracking-widest">
+                  <div className="text-[9px] font-serif text-stone-700 dark:text-stone-300 tracking-widest">
                     二十×二十
                   </div>
-                  <div className="w-2.5 h-2.5 rotate-45 border border-emerald-600 dark:border-emerald-400 bg-emerald-700 dark:bg-emerald-300" />
-                  <div className="text-[9px] font-serif text-emerald-800 dark:text-emerald-300 tracking-widest">
+                  <div className="w-2.5 h-2.5 rotate-45 border border-stone-600 dark:border-stone-400 bg-[var(--fcs-selection-color)]" />
+                  <div className="text-[9px] font-serif text-stone-700 dark:text-stone-300 tracking-widest">
                     四百字詰
                   </div>
                 </div>
@@ -491,7 +491,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
         )}
 
         {/* Manuscript Footer Info */}
-        <div className="w-full mt-3 pt-2.5 border-t border-emerald-700/20 dark:border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-stone-500">
+        <div className="w-full mt-3 pt-2.5 border-t border-stone-600/20 dark:border-stone-500/20 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-stone-500">
           <div>原稿用紙マス目組版シミュレーター（20字折り返し・約物ぶら下がり対応）</div>
           <div>
             文字サイズ: {fontSizeQ}Q · 行送り: {lineFeedH}H · 1マス均等全角配置

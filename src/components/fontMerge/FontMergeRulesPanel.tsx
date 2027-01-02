@@ -97,7 +97,7 @@ export const FontMergeRulesPanel: React.FC<FontMergeRulesPanelProps> = ({
                       type="checkbox"
                       checked={checked}
                       onChange={(e) => onToggleRange(m.key, e.target.checked)}
-                      className="rounded accent-emerald-600 w-3.5 h-3.5 shrink-0"
+                      className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5 shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="font-bold truncate">{m.label}</div>
@@ -162,7 +162,7 @@ export const FontMergeRulesPanel: React.FC<FontMergeRulesPanelProps> = ({
               step={0.01}
               value={secondaryScale}
               onChange={(e) => onChangeSecondaryScale(Number(e.target.value))}
-              className="w-full accent-emerald-600 cursor-pointer"
+              className="w-full accent-[var(--fcs-selection-color)] cursor-pointer"
             />
           </label>
 
@@ -180,7 +180,7 @@ export const FontMergeRulesPanel: React.FC<FontMergeRulesPanelProps> = ({
               step={5}
               value={secondaryOffsetY}
               onChange={(e) => onChangeSecondaryOffsetY(Number(e.target.value))}
-              className="w-full accent-emerald-600 cursor-pointer"
+              className="w-full accent-[var(--fcs-selection-color)] cursor-pointer"
             />
           </label>
 
@@ -190,7 +190,7 @@ export const FontMergeRulesPanel: React.FC<FontMergeRulesPanelProps> = ({
                 type="checkbox"
                 checked={scaleAdvanceWidth}
                 onChange={(e) => onChangeScaleAdvanceWidth(e.target.checked)}
-                className="rounded accent-emerald-600 w-3.5 h-3.5"
+                className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5"
               />
               <span>送り幅も拡大率に合わせて伸縮</span>
             </label>
@@ -199,7 +199,7 @@ export const FontMergeRulesPanel: React.FC<FontMergeRulesPanelProps> = ({
                 type="checkbox"
                 checked={mergeKerning}
                 onChange={(e) => onChangeMergeKerning(e.target.checked)}
-                className="rounded accent-emerald-600 w-3.5 h-3.5"
+                className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5"
               />
               <span>カーニングペアも取り込む</span>
             </label>

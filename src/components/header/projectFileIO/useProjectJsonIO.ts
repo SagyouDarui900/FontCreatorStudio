@@ -25,6 +25,7 @@ interface UseProjectJsonIOParams {
   isMountedRef: MutableRefObject<boolean>;
   linkGenerationRef: MutableRefObject<number>;
   ufoLoadGenerationRef: MutableRefObject<number>;
+  fontLoadGenerationRef?: MutableRefObject<number>;
   pendingLinkedHandleRef: MutableRefObject<LocalFileSyncHandle | null>;
   resetLocalLink: () => void;
   activatePendingLinkedHandle: (updatedAt?: number) => void;
@@ -40,6 +41,7 @@ export function useProjectJsonIO({
   isMountedRef,
   linkGenerationRef,
   ufoLoadGenerationRef,
+  fontLoadGenerationRef,
   pendingLinkedHandleRef,
   resetLocalLink,
   activatePendingLinkedHandle,
@@ -75,6 +77,7 @@ export function useProjectJsonIO({
     newProj.metadata.familyName = finalName;
     linkGenerationRef.current += 1;
     ufoLoadGenerationRef.current += 1;
+    if (fontLoadGenerationRef) fontLoadGenerationRef.current += 1;
     resetLocalLink();
     setProject(newProj);
     onProjectReplaced?.();
@@ -154,6 +157,7 @@ export function useProjectJsonIO({
 
     linkGenerationRef.current += 1;
     ufoLoadGenerationRef.current += 1;
+    if (fontLoadGenerationRef) fontLoadGenerationRef.current += 1;
     activatePendingLinkedHandle(pendingProjectLoadData.project.updatedAt);
 
     setProject(pendingProjectLoadData.project);
@@ -285,13 +289,16 @@ export function useProjectJsonIO({
     }
     const reader = new FileReader();
     reader.onload = (event) => {
+      if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return;
       queueParsedProjectJson(event.target?.result as string, file.name, null);
     };
     // Report read failures instead of silently doing nothing (1-8).
     reader.onerror = () => {
+      if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return;
       notify('セーブデータファイルの読み込みに失敗しました', 'error');
     };
     reader.onabort = () => {
+      if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return;
       notify('セーブデータファイルの読み込みが中断されました', 'warning');
     };
     reader.readAsText(file);
@@ -302,13 +309,16 @@ export function useProjectJsonIO({
       projectInputRef.current?.click();
       return false;
     }
+    const loadGen = ++ufoLoadGenerationRef.current;
     try {
       const res = await pickLocalProjectOpenFile();
+      if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return false;
       if ('cancelled' in res && res.cancelled) {
         return false;
       }
       return queueParsedProjectJson(res.rawText, res.name, res.handle);
     } catch (err) {
+      if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return false;
       console.error('Failed to open linked local file:', err);
       notify('ローカルファイルの連携読み込みに失敗しました', 'error');
       return false;

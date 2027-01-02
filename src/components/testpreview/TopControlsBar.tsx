@@ -35,22 +35,22 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
     setMixedLatinBaselineOffset,
     isTopControlsCollapsed,
     setIsTopControlsCollapsed,
-    isLight,
+    themeClasses,
   } = state;
+
+  const activeBtnCls = `${themeClasses.activeTool} border-transparent`;
+  const inactiveChipCls =
+    'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text-muted)] hover:bg-[var(--fcs-surface-hover)] hover:text-[var(--fcs-text)]';
 
   if (isTopControlsCollapsed) {
     return (
-      <div
-        className={`px-4 py-2 border-b flex items-center justify-between shrink-0 text-xs ${
-          isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
-        }`}
-      >
+      <div className="px-4 py-2 border-b flex items-center justify-between shrink-0 text-xs bg-[var(--fcs-surface)] border-[var(--fcs-border)]">
         <div className="flex items-center space-x-4">
-          <span className={`text-[11px] font-bold ${isLight ? 'text-emerald-950' : 'text-emerald-200'}`}>
+          <span className="text-[11px] font-bold text-[var(--fcs-text)]">
             {writingMode === 'vertical' ? '縦組み' : '横組み'} ({fontSize}px)
           </span>
           <div className="flex items-center space-x-1.5">
-            <span className="text-[11px] text-stone-500">サイズ:</span>
+            <span className="text-[11px] text-[var(--fcs-text-muted)]">サイズ:</span>
             <input
               type="range"
               min={12}
@@ -58,19 +58,19 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               aria-label="文字サイズ"
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
-              className="w-20 accent-emerald-600"
+              className="w-20"
             />
           </div>
         </div>
 
         <div className="flex items-center space-x-2">
-          <span className={`text-[11px] max-sm:hidden ${isLight ? 'text-stone-500' : 'text-emerald-400'}`}>
+          <span className="text-[11px] max-sm:hidden text-[var(--fcs-text-muted)]">
             （プレビュー拡大表示中）
           </span>
           <button
             type="button"
             onClick={() => setIsTopControlsCollapsed(false)}
-            className="px-2 py-1 rounded border text-xs font-semibold bg-emerald-700 text-white cursor-pointer"
+            className={`px-2 py-1 rounded border border-transparent text-xs font-semibold cursor-pointer ${themeClasses.accentBtn}`}
           >
             設定を展開
           </button>
@@ -82,12 +82,8 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
   return (
     <>
       {/* Presets selection */}
-      <div
-        className={`px-3 py-1.5 border-b flex items-center space-x-1.5 overflow-x-auto text-xs shrink-0 ${
-          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
-        }`}
-      >
-        <span className={`text-[11px] font-semibold shrink-0 ${isLight ? 'text-stone-500' : 'text-emerald-400'}`}>
+      <div className="px-3 py-1.5 border-b flex items-center space-x-1.5 overflow-x-auto text-xs shrink-0 bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]">
+        <span className="text-[11px] font-semibold shrink-0 text-[var(--fcs-text-muted)]">
           例文:
         </span>
         {SAMPLE_PRESETS.map((preset, idx) => (
@@ -99,13 +95,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               setWritingMode(preset.mode);
             }}
             className={`shrink-0 px-2 py-0.5 rounded text-[11px] whitespace-nowrap transition-colors border cursor-pointer ${
-              testText === preset.text
-                ? isLight
-                  ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
-                  : 'bg-emerald-500 text-stone-950 border-emerald-400 font-bold'
-                : isLight
-                ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
-                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
+              testText === preset.text ? `${activeBtnCls} font-bold` : inactiveChipCls
             }`}
           >
             {preset.name}
@@ -114,33 +104,21 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
       </div>
 
       {/* Toolbar Parameters */}
-      <div
-        className={`p-2 border-b flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0 ${
-          isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
-        }`}
-      >
+      <div className="p-2 border-b flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0 bg-[var(--fcs-surface)] border-[var(--fcs-border)]">
         {/* Writing Mode Selector */}
         <div className="flex items-center space-x-1">
-          <span className={`text-[11px] font-semibold ${isLight ? 'text-stone-600' : 'text-emerald-300'}`}>
+          <span className="text-[11px] font-semibold text-[var(--fcs-text-muted)]">
             組方向:
           </span>
-          <div
-            className={`flex items-center p-0.5 rounded-md border ${
-              isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
-            }`}
-          >
+          <div className="flex items-center p-0.5 rounded-md border bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]">
             <button
               type="button"
               aria-pressed={writingMode === 'horizontal'}
               onClick={() => setWritingMode('horizontal')}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+              className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                 writingMode === 'horizontal'
-                  ? isLight
-                    ? 'bg-emerald-800 text-white'
-                    : 'bg-emerald-500 text-stone-950'
-                  : isLight
-                  ? 'text-stone-600'
-                  : 'text-emerald-400'
+                  ? themeClasses.activeTool
+                  : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
               }`}
             >
               横組み
@@ -149,14 +127,10 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               type="button"
               aria-pressed={writingMode === 'vertical'}
               onClick={() => setWritingMode('vertical')}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+              className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                 writingMode === 'vertical'
-                  ? isLight
-                    ? 'bg-emerald-800 text-white'
-                    : 'bg-emerald-500 text-stone-950'
-                  : isLight
-                  ? 'text-stone-600'
-                  : 'text-emerald-400'
+                  ? themeClasses.activeTool
+                  : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
               }`}
             >
               縦組み
@@ -167,7 +141,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
         {/* Size, Line-height, Letter-spacing */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center space-x-1">
-            <span className={`text-[11px] ${isLight ? 'text-stone-600' : 'text-emerald-400'}`}>サイズ:</span>
+            <span className="text-[11px] text-[var(--fcs-text-muted)]">サイズ:</span>
             <input
               type="range"
               min={12}
@@ -175,13 +149,13 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               aria-label="文字サイズ"
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
-              className="w-16 accent-emerald-600"
+              className="w-16"
             />
             <span className="font-mono w-6 text-[11px]">{fontSize}</span>
           </div>
 
           <div className="flex items-center space-x-1">
-            <span className={`text-[11px] ${isLight ? 'text-stone-600' : 'text-emerald-400'}`}>行送り:</span>
+            <span className="text-[11px] text-[var(--fcs-text-muted)]">行送り:</span>
             <input
               type="range"
               min={1.0}
@@ -190,13 +164,13 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               aria-label="行送り"
               value={lineHeight}
               onChange={(e) => setLineHeight(Number(e.target.value))}
-              className="w-14 accent-emerald-600"
+              className="w-14"
             />
             <span className="font-mono w-6 text-[11px]">{lineHeight.toFixed(1)}</span>
           </div>
 
           <div className="flex items-center space-x-1">
-            <span className={`text-[11px] ${isLight ? 'text-stone-600' : 'text-emerald-400'}`}>字間:</span>
+            <span className="text-[11px] text-[var(--fcs-text-muted)]">字間:</span>
             <input
               type="range"
               min={-0.1}
@@ -205,7 +179,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               aria-label="字間 (em)"
               value={letterSpacing}
               onChange={(e) => setLetterSpacing(Number(e.target.value))}
-              className="w-14 accent-emerald-600"
+              className="w-14"
             />
             <span className="font-mono w-8 text-[11px]">
               {letterSpacing >= 0 ? `+${letterSpacing.toFixed(2)}` : letterSpacing.toFixed(2)}
@@ -214,18 +188,14 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
         </div>
 
         {/* Text Align */}
-        <div
-          className={`flex items-center p-0.5 rounded border ${
-            isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
-          }`}
-        >
+        <div className="flex items-center p-0.5 rounded border bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]">
           <button
             type="button"
             aria-label="左揃え / 天揃え"
             aria-pressed={textAlign === 'left'}
             title="左揃え / 天揃え"
             onClick={() => setTextAlign('left')}
-            className={`p-1 rounded ${textAlign === 'left' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
+            className={`p-1 rounded cursor-pointer ${textAlign === 'left' ? themeClasses.activeTool : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'}`}
           >
             <AlignLeft className="w-3.5 h-3.5" />
           </button>
@@ -235,7 +205,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
             aria-pressed={textAlign === 'center'}
             title="中央揃え"
             onClick={() => setTextAlign('center')}
-            className={`p-1 rounded ${textAlign === 'center' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
+            className={`p-1 rounded cursor-pointer ${textAlign === 'center' ? themeClasses.activeTool : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'}`}
           >
             <AlignCenter className="w-3.5 h-3.5" />
           </button>
@@ -245,7 +215,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
             aria-pressed={textAlign === 'right'}
             title="右揃え / 地揃え"
             onClick={() => setTextAlign('right')}
-            className={`p-1 rounded ${textAlign === 'right' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
+            className={`p-1 rounded cursor-pointer ${textAlign === 'right' ? themeClasses.activeTool : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'}`}
           >
             <AlignRight className="w-3.5 h-3.5" />
           </button>
@@ -255,7 +225,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
             aria-pressed={textAlign === 'justify'}
             title="均等割り付け"
             onClick={() => setTextAlign('justify')}
-            className={`p-1 rounded ${textAlign === 'justify' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
+            className={`p-1 rounded cursor-pointer ${textAlign === 'justify' ? themeClasses.activeTool : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'}`}
           >
             <AlignJustify className="w-3.5 h-3.5" />
           </button>
@@ -266,11 +236,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
 
       {/* Ruby / Mixed-Font inline sub-controls when enabled */}
       {(showRuby || enableMixedFont) && (
-        <div
-          className={`px-3 py-1.5 border-b flex flex-wrap items-center gap-3 text-[11px] shrink-0 ${
-            isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)] text-stone-700' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200'
-          }`}
-        >
+        <div className="px-3 py-1.5 border-b flex flex-wrap items-center gap-3 text-[11px] shrink-0 bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)] text-[var(--fcs-text)]">
           {showRuby && (
             <div className="flex items-center gap-1.5">
               <span className="font-bold">ルビ比率:</span>
@@ -282,7 +248,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                 aria-label="ルビ文字サイズ比率"
                 value={rubyScale}
                 onChange={(e) => setRubyScale(Number(e.target.value))}
-                className="w-16 accent-emerald-600"
+                className="w-16"
               />
               <span className="font-mono w-8">{Math.round(rubyScale * 100)}%</span>
             </div>
@@ -296,9 +262,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                   value={mixedLatinFontFamily}
                   onChange={(e) => setMixedLatinFontFamily(e.target.value)}
                   aria-label="組み合わせ欧文フォント"
-                  className={`text-[11px] px-1.5 py-0.5 rounded border ${
-                    isLight ? 'bg-white border-[var(--fcs-border)] text-stone-800' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100'
-                  }`}
+                  className="text-[11px] px-1.5 py-0.5 rounded border bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text)]"
                 >
                   {MIXED_LATIN_FONT_PRESETS.map((preset) => (
                     <option key={preset.id} value={preset.id}>
@@ -317,7 +281,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                   aria-label="欧文サイズ比率"
                   value={mixedLatinScale}
                   onChange={(e) => setMixedLatinScale(Number(e.target.value))}
-                  className="w-14 accent-emerald-600"
+                  className="w-14"
                 />
                 <span className="font-mono w-9">{Math.round(mixedLatinScale * 100)}%</span>
               </div>
@@ -331,7 +295,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                   aria-label="欧文ベースライン上下補正"
                   value={mixedLatinBaselineOffset}
                   onChange={(e) => setMixedLatinBaselineOffset(Number(e.target.value))}
-                  className="w-14 accent-emerald-600"
+                  className="w-14"
                 />
                 <span className="font-mono w-12">
                   {mixedLatinBaselineOffset >= 0
@@ -345,22 +309,14 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
       )}
 
       {/* Text Input Area */}
-      <div
-        className={`p-2 border-b shrink-0 ${
-          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
-        }`}
-      >
+      <div className="p-2 border-b shrink-0 bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]">
         <textarea
           rows={2}
           aria-label="テスト文章"
           value={testText}
           onChange={(e) => setTestText(e.target.value)}
           placeholder="ここにテストしたい文章を入力..."
-          className={`w-full border rounded-md p-1.5 text-xs focus:outline-none select-text transition-colors ${
-            isLight
-              ? 'bg-white border-[var(--fcs-border)] text-stone-800 focus:border-emerald-700'
-              : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] text-emerald-100 focus:border-emerald-500'
-          }`}
+          className="w-full border rounded-md p-1.5 text-xs focus:outline-none select-text transition-colors bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-[var(--fcs-text)] focus:border-[var(--fcs-selection-color)]"
         />
       </div>
     </>

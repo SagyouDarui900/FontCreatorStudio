@@ -156,4 +156,85 @@ describe('fontMerge', () => {
     expect(merged.kerning?.['あ,い']).toBe(-25);
     expect(merged.kerning?.['あ,国']).toBe(-40);
   });
+
+  it('does not replace locked base glyphs in preferSecondary mode', () => {
+    const base = makeProject('Base', 1000, [
+      { char: '永', w: 400 },
+      { char: '国', w: 400 },
+    ]);
+    base.glyphs['永'.codePointAt(0)!].locked = true;
+
+    const secondary = makeProject('Sec', 1000, [
+      { char: '永', w: 900 },
+      { char: '国', w: 900 },
+    ]);
+
+    const ranges = { ...DEFAULT_MERGE_RANGES, joyo: true };
+    const preview = computeFontMergePreview(base, secondary, {
+      conflictMode: 'preferSecondary',
+      selectedRanges: ranges,
+    });
+    expect(preview.keptBaseCount).toBe(1);
+    expect(preview.replacedBySecondaryCount).toBe(1);
+    expect(preview.skippedSecondaryCount).toBe(1);
+    expect(preview.sourceByUnicode.get('永'.codePointAt(0)!)).toBe('base');
+    expect(preview.sourceByUnicode.get('国'.codePointAt(0)!)).toBe('secondary');
+
+    const { project: merged, mergedUnicodes } = buildMergedFontProject(base, secondary, {
+      conflictMode: 'preferSecondary',
+      selectedRanges: ranges,
+      secondaryScale: 1.0,
+      secondaryOffsetY: 0,
+      scaleAdvanceWidth: true,
+      mergeKerning: false,
+    });
+    expect(mergedUnicodes).toEqual(['国'.codePointAt(0)!]);
+    const lockedXs = merged.glyphs['永'.codePointAt(0)!].contours![0].nodes.map((n) => n.x);
+    expect(Math.max(...lockedXs) - Math.min(...lockedXs)).toBe(400);
+  });
+
+  it('parses U+XXXX,U+YYYY and decimal underscore kerning keys and skips malformed or empty-glyph pairs', () => {
+    const base = makeProject('Base', 1000, [{ char: 'A', w: 500 }]);
+    const vCode = 'V'.codePointAt(0)!;
+    // Empty placeholder glyph for 'W'
+    const wCode = 'W'.codePointAt(0)!;
+    base.glyphs[wCode] = {
+      unicode: wCode,
+      char: 'W',
+      name: 'W',
+      advanceWidth: 500,
+      lsb: 0,
+      contours: [],
+      updatedAt: 1,
+    };
+
+    const secondary = makeProject(
+      'Sec',
+      1000,
+      [
+        { char: 'A', w: 500 },
+        { char: 'V', w: 500 },
+      ],
+      {
+        'U+0041,U+0056': -60,
+        [`${vCode}_65`]: -35,
+        'U+0041,U+0057': -50,
+        ',,A': -20,
+      }
+    );
+
+    const { project: merged } = buildMergedFontProject(base, secondary, {
+      conflictMode: 'preferBase',
+      selectedRanges: { ...DEFAULT_MERGE_RANGES, latin: true },
+      secondaryScale: 1.0,
+      secondaryOffsetY: 0,
+      scaleAdvanceWidth: true,
+      mergeKerning: true,
+    });
+
+    expect(merged.kerning?.['U+0041,U+0056']).toBe(-60);
+    expect(merged.kerning?.[`${vCode}_65`]).toBe(-35);
+    expect(merged.kerning?.['U+0041,U+0057']).toBeUndefined();
+    expect(merged.kerning?.[',,A']).toBeUndefined();
+  });
 });

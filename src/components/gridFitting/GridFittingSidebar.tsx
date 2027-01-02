@@ -216,7 +216,7 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
                       </span>
                     )}
                     {!isPixel && g.modified && (
-                      <span className="w-1.5 h-1.5 rounded-xs bg-emerald-500 absolute bottom-1 right-1" />
+                      <span className="w-1.5 h-1.5 rounded-xs bg-[var(--fcs-selection-color)] absolute bottom-1 right-1" />
                     )}
                   </button>
                 );
@@ -244,7 +244,7 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
                         <Lock className="w-2.5 h-2.5 absolute top-0.5 right-0.5 opacity-75" />
                       )}
                       {!isPixel && g.modified && (
-                        <span className="w-1.5 h-1.5 rounded-xs bg-emerald-500 absolute bottom-1 right-1" />
+                        <span className="w-1.5 h-1.5 rounded-xs bg-[var(--fcs-selection-color)] absolute bottom-1 right-1" />
                       )}
                     </button>
                   );
@@ -285,7 +285,7 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
                 <div className="flex items-center space-x-2">
                   <span
                     className={`w-2.5 h-2.5 rounded-xs ${
-                      stem.type === 'v' ? 'bg-cyan-500' : 'bg-emerald-500'
+                      stem.type === 'v' ? 'bg-cyan-500' : 'bg-[var(--fcs-selection-color)]'
                     }`}
                   />
                   <span className="font-bold">

@@ -64,6 +64,7 @@ export const RadicalStudioAuxModals: React.FC<RadicalStudioAuxModalsProps> = ({
       isOpen={showExtractModal}
       onClose={onCloseExtractModal}
       isLight={isLight}
+      themeClasses={themeClasses}
       glyphs={modifiedGlyphs}
       onExtractFromGlyph={onExtractFromGlyph}
       contoursToSvgPath={contoursToSvgPath}

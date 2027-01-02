@@ -285,7 +285,7 @@ export const FamilyWeightTab: React.FC<FamilyWeightTabProps> = ({
                 type="checkbox"
                 checked={adjustAdvanceWidth}
                 onChange={(e) => setAdjustAdvanceWidth(e.target.checked)}
-                className="rounded accent-emerald-600 w-4 h-4"
+                className="rounded accent-[var(--fcs-selection-color)] w-4 h-4"
               />
               <span className="font-semibold">送り幅 (advanceWidth) も太さ変化に合わせて自動補正する</span>
             </label>
@@ -297,7 +297,7 @@ export const FamilyWeightTab: React.FC<FamilyWeightTabProps> = ({
                     type="checkbox"
                     checked={includePixelGlyphs}
                     onChange={(e) => setIncludePixelGlyphs(e.target.checked)}
-                    className="rounded accent-emerald-600 w-4 h-4"
+                    className="rounded accent-[var(--fcs-selection-color)] w-4 h-4"
                   />
                   <span className="font-semibold">
                     ピクセル文字もベクター変換して含める ({pixelTargetCount}字
@@ -318,7 +318,7 @@ export const FamilyWeightTab: React.FC<FamilyWeightTabProps> = ({
                   type="checkbox"
                   checked={zipMergeOverlaps}
                   onChange={(e) => setZipMergeOverlaps(e.target.checked)}
-                  className="rounded accent-emerald-600 w-3.5 h-3.5"
+                  className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5"
                 />
                 <span className={themeClasses.textMuted}>ZIP出力時に重なり輪郭を結合</span>
               </label>
@@ -327,7 +327,7 @@ export const FamilyWeightTab: React.FC<FamilyWeightTabProps> = ({
                   type="checkbox"
                   checked={zipBalanceSideBearings}
                   onChange={(e) => setZipBalanceSideBearings(e.target.checked)}
-                  className="rounded accent-emerald-600 w-3.5 h-3.5"
+                  className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5"
                 />
                 <span className={themeClasses.textMuted}>ZIP出力時に左右余白をバランス調整</span>
               </label>

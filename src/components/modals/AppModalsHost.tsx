@@ -13,7 +13,7 @@ import {
   CustomInputProfileConfig,
   RadicalLinkSource,
 } from '../../types';
-import { ThemeMode } from '../../utils/theme';
+import { ResolvedThemeMode, ThemeMode } from '../../utils/theme';
 import { useModalContext } from '../../contexts/ModalContext';
 import { X } from 'lucide-react';
 import { ModalStackFrame } from './ModalStackFrame';
@@ -48,6 +48,7 @@ export interface AppModalsHostProps {
   selectedUnicode: number;
   onSelectGlyph: (unicode: number, char?: string) => void;
   theme: ThemeMode;
+  resolvedTheme?: ResolvedThemeMode;
   themeClasses: ThemeClasses;
   isLight: boolean;
   changeTheme: (mode: ThemeMode) => void;
@@ -197,7 +198,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = (props) => {
           <div className={`relative flex items-center gap-3 px-4 py-3 rounded-xl border ${themeClasses.modalBg} ${themeClasses.border}`}>
             <div
               className="w-4 h-4 border-2 rounded-full shrink-0"
-              style={{ borderColor: themeClasses.accentHex, borderTopColor: 'transparent' }}
+              style={{ borderColor: `var(--fcs-custom-accent, ${themeClasses.accentHex})`, borderTopColor: 'transparent' }}
             />
             <span className="text-xs font-medium">読み込み中...</span>
             <button

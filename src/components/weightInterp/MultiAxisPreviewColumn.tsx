@@ -204,7 +204,7 @@ export const MultiAxisPreviewColumn: React.FC<MultiAxisPreviewColumnProps> = ({
         <div className="flex items-center gap-1.5 font-semibold">
           {compatReport.skippedGlyphs === 0 ? (
             <>
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <CheckCircle2 className={`w-3.5 h-3.5 ${themeClasses.accentText} shrink-0`} />
               <span>全グリフの頂点構造が互換です（gvar / HVAR / STAT 出力可能）</span>
             </>
           ) : (
@@ -228,7 +228,7 @@ export const MultiAxisPreviewColumn: React.FC<MultiAxisPreviewColumnProps> = ({
                 type="checkbox"
                 checked={allowResample}
                 onChange={(e) => setAllowResample(e.target.checked)}
-                className="accent-emerald-600 rounded"
+                className="accent-[var(--fcs-selection-color)] rounded"
               />
               <span>頂点数不一致時に均等リサンプリングして揃える</span>
             </label>

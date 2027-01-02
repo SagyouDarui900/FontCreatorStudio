@@ -1,6 +1,6 @@
 import React from 'react';
 import { FontProject } from '../../types';
-import { ThemeMode } from '../../utils/theme';
+import { ResolvedThemeMode, ThemeMode } from '../../utils/theme';
 
 export interface HeaderProps {
   project: FontProject;
@@ -16,6 +16,8 @@ export interface HeaderProps {
   ) => void;
   /** Commit project-level config history (used when a font import overwrites metadata). */
   commitProjectHistory?: () => void;
+  /** Called when an empty project imports a font with a different UPM so guides/grid scale to match. */
+  onUpmScaled?: (oldUpm: number, newUpm: number) => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -60,6 +62,7 @@ export interface HeaderProps {
   isGlyphLocked?: boolean;
   onToggleLockGlyph?: () => void;
   theme: ThemeMode;
+  resolvedTheme?: ResolvedThemeMode;
   onToggleTheme: () => void;
   onChangeTheme?: (mode: ThemeMode) => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;

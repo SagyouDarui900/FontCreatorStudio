@@ -268,7 +268,7 @@ export const FeaEditorPanel: React.FC<FeaEditorPanelProps> = ({
             </h4>
             {parsed ? (
               errorDiagnostics.length === 0 ? (
-                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                <span className={`text-[11px] font-bold ${themeClasses.accentText} flex items-center gap-1`}>
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   OK
                 </span>

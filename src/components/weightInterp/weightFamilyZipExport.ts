@@ -149,7 +149,7 @@ export async function runWeightFamilyZipExport({
         advanceWidth: nextAdv,
         lsb:
           Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-            ? Math.max(0, Math.round(bbox.minX))
+            ? Math.round(bbox.minX)
             : g.lsb,
       };
     };

@@ -89,6 +89,12 @@ export function isRawNonStylusPressure(
   pressure: unknown
 ): pressure is number {
   if (pointerType === 'touch') return false;
-  return typeof pressure === 'number' && Number.isFinite(pressure) && pressure > 0 && pressure !== 0.5;
+  return (
+    typeof pressure === 'number' &&
+    Number.isFinite(pressure) &&
+    pressure > 0 &&
+    pressure !== 0.5 &&
+    pressure < 0.999
+  );
 }
 

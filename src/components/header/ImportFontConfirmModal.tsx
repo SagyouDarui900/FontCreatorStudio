@@ -143,7 +143,7 @@ export const ImportFontConfirmModal: React.FC<ImportFontConfirmModalProps> = ({
               className={`font-bold ${
                 pendingImport.overwriteCount > 0
                   ? 'text-amber-500'
-                  : 'text-emerald-600 dark:text-emerald-400'
+                  : 'fcs-status-success-text'
               }`}
             >
               既存と重複: {pendingImport.overwriteCount} 文字

@@ -22,6 +22,7 @@ export interface PreprocessedCenterline {
   smoothY: Float64Array;
   smoothP: Float64Array;
   smoothV: Float64Array;
+  cornerMask: Uint8Array;
 }
 
 export type PreprocessCenterlineResult =
@@ -200,6 +201,62 @@ export function preprocessStrokeCenterline(
     meanSpeedNorm = Math.max(0, Math.min(1, speedSum / numRaw / 2.5));
   }
 
+  // Detect genuine geometric corners (e.g. kanji 折れ) using physical chord arms >= 10 units
+  // so Gaussian smoothing preserves crisp bends while still smoothing micro-tremor/zigzag.
+  const cornerMask = new Uint8Array(numRaw);
+  const preserveCorners = customPreset?.smoothPreserveCorners !== false;
+  if (preserveCorners && numRaw >= 5 && totalRawArcLen >= 30) {
+    const minArmLen = Math.max(20, 12 + 12 * intensityNorm);
+    const cornerTurnCos = 0.707; // ~45 degrees
+    const cornerScores = new Float64Array(numRaw);
+    for (let i = 1; i < numRaw - 1; i++) {
+      const sCurr = rawArcLengths[i];
+      let aIdx = i - 1;
+      while (aIdx > 0 && sCurr - rawArcLengths[aIdx] < minArmLen) aIdx--;
+      let bIdx = i + 1;
+      while (bIdx < numRaw - 1 && rawArcLengths[bIdx] - sCurr < minArmLen) bIdx++;
+
+      const arm1 = sCurr - rawArcLengths[aIdx];
+      const arm2 = rawArcLengths[bIdx] - sCurr;
+      if (arm1 < minArmLen * 0.75 || arm2 < minArmLen * 0.75) continue;
+
+      const v1x = rawPts[i].x - rawPts[aIdx].x;
+      const v1y = rawPts[i].y - rawPts[aIdx].y;
+      const v2x = rawPts[bIdx].x - rawPts[i].x;
+      const v2y = rawPts[bIdx].y - rawPts[i].y;
+      const l1 = Math.hypot(v1x, v1y);
+      const l2 = Math.hypot(v2x, v2y);
+      // Skip micro-zigzag oscillation where chord length collapses far below arc length
+      if (l1 < arm1 * 0.88 || l2 < arm2 * 0.88) continue;
+
+      const cos = (v1x * v2x + v1y * v2y) / (l1 * l2);
+      if (cos <= cornerTurnCos) {
+        cornerScores[i] = 1 - cos;
+      }
+    }
+    for (let i = 1; i < numRaw - 1; i++) {
+      if (cornerScores[i] <= 0) continue;
+      let isPeak = true;
+      for (let j = i - 1; j >= 0 && rawArcLengths[i] - rawArcLengths[j] <= minArmLen; j--) {
+        if (cornerScores[j] > cornerScores[i]) {
+          isPeak = false;
+          break;
+        }
+      }
+      if (isPeak) {
+        for (let j = i + 1; j < numRaw && rawArcLengths[j] - rawArcLengths[i] <= minArmLen; j++) {
+          if (cornerScores[j] > cornerScores[i] || (cornerScores[j] === cornerScores[i] && j < i)) {
+            isPeak = false;
+            break;
+          }
+        }
+      }
+      if (isPeak) {
+        cornerMask[i] = 1;
+      }
+    }
+  }
+
   if (numRaw >= 3 && intensityNorm > 0.05 && totalRawArcLen > 2 && !isPostStabilization) {
     const baseSigma = isPointerSmoothedInput ? 2.2 : 1.8;
     const maxSigmaBonus = isPointerSmoothedInput ? 11.0 : 13.0;
@@ -213,7 +270,7 @@ export function preprocessStrokeCenterline(
       const filterRadius = sigmaI * 2.5;
       const twoSigmaSq = 2 * sigmaI * sigmaI;
 
-      if (i === 0 || i === numRaw - 1) {
+      if (i === 0 || i === numRaw - 1 || cornerMask[i]) {
         smoothX[i] = rawPts[i].x;
         smoothY[i] = rawPts[i].y;
         smoothP[i] = rawPts[i].pressure;
@@ -229,6 +286,7 @@ export function preprocessStrokeCenterline(
       let sumV = 0;
 
       for (let j = i; j >= 0; j--) {
+        if (j < i && cornerMask[j]) break;
         const ds = sCenter - rawArcLengths[j];
         if (ds > filterRadius) break;
         const w = Math.exp(-(ds * ds) / twoSigmaSq);
@@ -239,6 +297,7 @@ export function preprocessStrokeCenterline(
         sumV += rawSpeeds[j] * w;
       }
       for (let j = i + 1; j < numRaw; j++) {
+        if (cornerMask[j]) break;
         const ds = rawArcLengths[j] - sCenter;
         if (ds > filterRadius) break;
         const w = Math.exp(-(ds * ds) / twoSigmaSq);
@@ -288,6 +347,7 @@ export function preprocessStrokeCenterline(
       smoothY,
       smoothP,
       smoothV,
+      cornerMask,
     },
   };
 }

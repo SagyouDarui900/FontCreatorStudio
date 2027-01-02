@@ -225,7 +225,7 @@ export const BatchTransformAndAdvanceSection: React.FC<BatchTransformAndAdvanceS
               type="checkbox"
               checked={unifyAdvance}
               onChange={(e) => setUnifyAdvance(e.target.checked)}
-              className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+              className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
             />
             <span className="text-xs font-semibold">送り幅 (advanceWidth) を統一</span>
           </label>
@@ -318,7 +318,7 @@ export const BatchOptimizationAndFilterSections: React.FC<BatchOptimizationAndFi
             type="checkbox"
             checked={optimizePoints}
             onChange={(e) => setOptimizePoints(e.target.checked)}
-            className="mt-0.5 rounded accent-emerald-600 w-4 h-4 shrink-0"
+            className="mt-0.5 rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
           />
           <div className="min-w-0">
             <span className="font-bold block text-xs">近接・重複アンカーの整理</span>
@@ -336,7 +336,7 @@ export const BatchOptimizationAndFilterSections: React.FC<BatchOptimizationAndFi
             type="checkbox"
             checked={normalizeWinding}
             onChange={(e) => setNormalizeWinding(e.target.checked)}
-            className="mt-0.5 rounded accent-emerald-600 w-4 h-4 shrink-0"
+            className="mt-0.5 rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
           />
           <div className="min-w-0">
             <span className="font-bold block text-xs">輪郭の向き（ワインディング）の統一</span>

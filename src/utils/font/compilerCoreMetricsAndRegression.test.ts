@@ -4,6 +4,8 @@ import { compileFont, formatFontCompileError } from './compilerCore';
 import type { FontProject, PathContour } from '../../types';
 import { extractSfntTableBytes } from './cmapTable';
 import { createMockProject, readSfntTable } from './compilerCoreTestHelpers';
+import { auditPreExportOutlines } from './validationOutlineAudit';
+import { buildFontSubsetProject } from './ioSubset';
 
 describe('compileFont palt / vpal scaling with export scale (E-H1)', () => {
   const rect = (id: string): PathContour => ({
@@ -735,5 +737,112 @@ describe('font export regression guards', () => {
     expect(vorgView.getUint16(6, false)).toBe(1); // 1 per-glyph override
     expect(vorgView.getUint16(8, false)).toBe(glyphIdx);
     expect(vorgView.getInt16(10, false)).toBe(910);
+  });
+
+  it('writes italic hhea caretSlope and head.macStyle italic bit when italicAngle is set', () => {
+    const proj = createMockProject({
+      metadata: {
+        ...createMockProject().metadata,
+        styleName: 'Italic',
+        italicAngle: -12,
+      },
+      glyphs: {
+        0x41: { unicode: 0x41, char: 'A', name: 'A', advanceWidth: 700, lsb: 0, contours: [sampleRect()] },
+      },
+    });
+    const compiled = compileFont(proj, { skipBlobUrl: true, scaleFactor: 1.0 });
+    const reparsed: any = opentype.parse(compiled.buffer);
+
+    expect(reparsed.tables.hhea.caretSlopeRise).toBe(1000);
+    expect(reparsed.tables.hhea.caretSlopeRun).toBeGreaterThan(0);
+    expect(reparsed.tables.post.italicAngle).toBeCloseTo(-12, 1);
+    expect(reparsed.tables.head.macStyle & 0x0002).toBe(0x0002);
+  });
+
+  it('sets head.macStyle italic bit and OS/2.fsSelection italic bit when styleName is Italic with italicAngle 0', () => {
+    const proj = createMockProject({
+      metadata: {
+        ...createMockProject().metadata,
+        styleName: 'Italic',
+        italicAngle: 0,
+      },
+      glyphs: {
+        0x41: { unicode: 0x41, char: 'A', name: 'A', advanceWidth: 700, lsb: 0, contours: [sampleRect()] },
+      },
+    });
+    const compiled = compileFont(proj, { skipBlobUrl: true, scaleFactor: 1.0 });
+    const reparsed: any = opentype.parse(compiled.buffer);
+
+    expect(reparsed.tables.head.macStyle & 0x0002).toBe(0x0002);
+    expect(reparsed.tables.os2.fsSelection & 0x0001).toBe(0x0001);
+  });
+
+  it('audits ivsVariants and internalGlyphs outlines in auditPreExportOutlines', () => {
+    const overflowRect: PathContour = {
+      id: 'ovf',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: Number.NaN, y: 0, type: 'corner' },
+        { id: 'n2', x: 500, y: 0, type: 'corner' },
+        { id: 'n3', x: 500, y: 500, type: 'corner' },
+      ],
+    };
+    const proj = createMockProject({
+      glyphs: {
+        0x3042: { unicode: 0x3042, char: 'あ', name: 'uni3042', advanceWidth: 1000, lsb: 0, contours: [sampleRect()] },
+      },
+      ivsVariants: {
+        '3042_E0100': {
+          id: '3042_E0100',
+          baseUnicode: 0x3042,
+          selectorCode: 0xe0100,
+          glyph: {
+            unicode: 0x3042,
+            char: 'あ',
+            name: 'uni3042_E0100',
+            advanceWidth: 1000,
+            lsb: 0,
+            contours: [overflowRect],
+          },
+        },
+      },
+      internalGlyphs: {
+        alt_1: {
+          unicode: 0,
+          char: '',
+          name: 'alt_1',
+          advanceWidth: 1000,
+          lsb: 0,
+          contours: [overflowRect],
+        },
+      },
+    });
+    const audit = auditPreExportOutlines(proj, 'ttf', 1.0);
+    expect(audit.totalGlyphs).toBe(3);
+    expect(audit.blockingErrors.some((msg) => msg.includes('2 件'))).toBe(true);
+  });
+
+  it('drops enabled ligatures in subset when substituteUnicode glyph is missing from project.glyphs', () => {
+    const proj = createMockProject({
+      glyphs: {
+        0x0066: { unicode: 0x0066, char: 'f', name: 'f', advanceWidth: 400, lsb: 0, contours: [sampleRect()] },
+        0x0069: { unicode: 0x0069, char: 'i', name: 'i', advanceWidth: 400, lsb: 0, contours: [sampleRect()] },
+      },
+      openTypeFeatures: {
+        enabled: true,
+        verticalWriting: { enabled: false, defaultVertAdvance: 1000, vertOriginY: 880, substitutions: [] },
+        ligatures: [
+          {
+            id: 'lig-fi',
+            inputChars: ['f', 'i'],
+            substituteUnicode: 0xfb01, // not in project.glyphs
+            enabled: true,
+          },
+        ],
+        customKerningPairs: [],
+      } as any,
+    });
+    const subset = buildFontSubsetProject(proj, 'custom_text', 'fi');
+    expect(subset.openTypeFeatures?.ligatures).toEqual([]);
   });
 });

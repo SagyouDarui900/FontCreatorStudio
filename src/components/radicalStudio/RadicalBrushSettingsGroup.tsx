@@ -1,6 +1,7 @@
 import React from 'react';
 import { Paintbrush, Layers, Minus, Plus } from 'lucide-react';
 import { BrushStyle } from '../../types';
+import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 
 const isPressureSensitivity = (value: string): value is 'high' | 'normal' | 'low' | 'off' =>
   ['high', 'normal', 'low', 'off'].includes(value);
@@ -36,6 +37,7 @@ export const RADICAL_BRUSH_STYLE_OPTIONS: { id: BrushStyle; label: string }[] = 
 
 export interface RadicalBrushSettingsGroupProps {
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   brushStyle: BrushStyle;
   setBrushStyle: (style: BrushStyle) => void;
   isAutoUnionMode: boolean;
@@ -50,6 +52,7 @@ export interface RadicalBrushSettingsGroupProps {
 
 export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps> = ({
   isLight,
+  themeClasses,
   brushStyle,
   setBrushStyle,
   isAutoUnionMode,
@@ -60,24 +63,28 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
   setPressureSensitivity,
   isStraightMode,
   setIsStraightMode,
-}) => (
+}) => {
+  const tc = themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
+  const toggleInactiveClass = `bg-[var(--fcs-surface-card)] ${tc.border} ${tc.textMuted}`;
+
+  return (
  <div className="flex items-center space-x-2.5 sm:space-x-4 shrink-0 w-full justify-between">
  <div className="flex items-center space-x-2 shrink-0">
- <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 shrink-0 flex items-center space-x-1">
- <Paintbrush className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+ <span className={`text-[11px] font-bold shrink-0 flex items-center space-x-1 ${tc.textMuted}`}>
+ <Paintbrush className={`w-3.5 h-3.5 ${tc.accentText}`} />
  <span>筆スタイル:</span>
  </span>
 
  {/* Brush Style Selector Pills */}
- <div className="flex items-center space-x-1 bg-stone-100 dark:bg-[var(--fcs-surface-card)] p-0.5 rounded-lg border border-stone-200 dark:border-[var(--fcs-border)] overflow-x-auto">
+ <div className={`flex items-center space-x-1 bg-[var(--fcs-surface-card)] p-0.5 rounded-lg border ${tc.border} overflow-x-auto`}>
  {RADICAL_BRUSH_STYLE_OPTIONS.map((b) => (
  <button
  key={b.id}
  onClick={() => setBrushStyle(b.id)}
  className={`shrink-0 px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap transition-colors ${
  brushStyle === b.id
- ? 'bg-emerald-800 text-white font-bold '
- : 'text-stone-600 dark:text-stone-300 hover:text-emerald-800 dark:hover:text-white'
+ ? tc.activeTool
+ : `${tc.textMuted} ${tc.activeToolHover}`
  }`}
  >
  {b.label.split(' ')[0]}
@@ -89,27 +96,25 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
  <button
  onClick={() => setIsAutoUnionMode(!isAutoUnionMode)}
  className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors flex items-center space-x-1 shrink-0 ${
- isAutoUnionMode
- ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
- : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[var(--fcs-surface-card)] dark:text-stone-400 dark:border-[var(--fcs-border)]'
+ isAutoUnionMode ? tc.accentBadge : toggleInactiveClass
  }`}
  title="描画したストロークを既存の部首パーツに自動合成・合体します"
  >
- <Layers className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+ <Layers className={`w-3 h-3 ${tc.accentText}`} />
  <span>合体加筆: {isAutoUnionMode ? 'ON' : 'OFF'}</span>
  </button>
  </div>
 
  {/* Brush Width Stepper & Slider */}
-              <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0 px-2 py-0.5 rounded-lg bg-stone-100/80 dark:bg-[var(--fcs-surface-card)] border border-stone-200 dark:border-[var(--fcs-border)]">
-                <span className="text-[11px] font-bold text-stone-600 dark:text-stone-300 shrink-0">
+              <div className={`flex items-center space-x-1.5 sm:space-x-2 shrink-0 px-2 py-0.5 rounded-lg bg-[var(--fcs-surface-card)] border ${tc.border}`}>
+                <span className={`text-[11px] font-bold shrink-0 ${tc.textMuted}`}>
                   太さ:
                 </span>
                 <button
                   type="button"
                   onClick={() => setBrushWidth((w) => Math.max(2, w - (w > 20 ? 4 : 2)))}
                   disabled={brushWidth <= 2}
-                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[var(--fcs-surface-active)] border border-stone-200 dark:border-[var(--fcs-border-strong)] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30 transition-colors"
+                  className={`w-5 h-5 rounded flex items-center justify-center font-bold bg-[var(--fcs-surface)] border ${tc.border} ${tc.textPrimary} ${tc.activeToolHover} disabled:opacity-30 transition-colors`}
                   title="線を細く (-2px / -4px)"
                 >
                   <Minus className="w-2.5 h-2.5" />
@@ -128,12 +133,12 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
                   type="button"
                   onClick={() => setBrushWidth((w) => Math.min(120, w + (w >= 20 ? 4 : 2)))}
                   disabled={brushWidth >= 120}
-                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[var(--fcs-surface-active)] border border-stone-200 dark:border-[var(--fcs-border-strong)] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30 transition-colors"
+                  className={`w-5 h-5 rounded flex items-center justify-center font-bold bg-[var(--fcs-surface)] border ${tc.border} ${tc.textPrimary} ${tc.activeToolHover} disabled:opacity-30 transition-colors`}
                   title="線を太く (+2px / +4px)"
                 >
                   <Plus className="w-2.5 h-2.5" />
                 </button>
-                <span className="font-mono tabular-nums font-bold text-[11px] text-emerald-700 dark:text-emerald-300 min-w-[34px] text-center">
+                <span className={`font-mono tabular-nums font-bold text-[11px] min-w-[34px] text-center ${tc.accentText}`}>
                   {brushWidth}px
                 </span>
 
@@ -144,7 +149,7 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
                     const val = parseInt(e.target.value, 10);
                     if (!isNaN(val)) setBrushWidth(val);
                   }}
-                  className="text-[10px] font-mono font-bold px-1 py-0.5 rounded border border-stone-200 dark:border-[var(--fcs-border-strong)] bg-white dark:bg-[var(--fcs-surface-card)] text-stone-700 dark:text-emerald-200 cursor-pointer outline-hidden hover:border-emerald-500"
+                  className={`text-[10px] font-mono font-bold px-1 py-0.5 rounded border ${tc.border} bg-[var(--fcs-surface)] ${tc.textPrimary} cursor-pointer outline-hidden`}
                   title="定型太さプリセット"
                 >
                   <option value="" disabled hidden>プリセット</option>
@@ -160,7 +165,7 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
 
               {/* Pressure Sensitivity & Straight Mode */}
  <div className="flex items-center space-x-1.5 shrink-0">
- <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 shrink-0 hidden xl:inline">
+ <span className={`text-[11px] font-bold shrink-0 hidden xl:inline ${tc.textMuted}`}>
  筆圧:
  </span>
  <select
@@ -170,11 +175,7 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
      setPressureSensitivity(e.target.value);
    }
  }}
- className={`text-[11px] font-semibold px-2 py-0.5 rounded border outline-hidden ${
- isLight
- ? 'bg-[var(--fcs-surface-card)] border-stone-300 text-stone-700'
- : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-200'
- }`}
+ className={`text-[11px] font-semibold px-2 py-0.5 rounded border outline-hidden bg-[var(--fcs-surface-card)] ${tc.border} ${tc.textPrimary}`}
  title="ペンタブレットの筆圧または描画速度に応じた線の強弱シミュレーション"
  >
  <option value="high">感度: 高 (強弱強)</option>
@@ -187,9 +188,7 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
  <button
  onClick={() => setIsStraightMode(!isStraightMode)}
  className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
- isStraightMode
- ? 'bg-emerald-100 dark:bg-emerald-950 border-emerald-400 text-emerald-900 dark:text-emerald-200'
- : 'bg-white dark:bg-[var(--fcs-surface-card)] border-stone-200 dark:border-[var(--fcs-border)] text-stone-500 dark:text-stone-400'
+ isStraightMode ? tc.accentBadge : toggleInactiveClass
  }`}
  title="直線ストロークモード (Shiftキー併用可能)"
  >
@@ -197,4 +196,5 @@ export const RadicalBrushSettingsGroup: React.FC<RadicalBrushSettingsGroupProps>
  </button>
  </div>
  </div>
-);
+  );
+};

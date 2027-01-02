@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { FontProject, GlyphAnchor } from '../../types';
+import { FontProject, GlyphAnchor, GlyphData } from '../../types';
 import { getContoursBoundingBox } from '../../utils/path';
 import { generateId } from '../../utils/path/id';
 import { isGlyphCompleted, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
@@ -182,11 +182,20 @@ export function useOpenTypeAnchorActions({
           commitHistory(u);
         }
       }
-      setProject((prev) => ({
-        ...prev,
-        glyphs: { ...prev.glyphs, ...glyphPatch },
-        updatedAt: Date.now(),
-      }));
+      setProject((prev) => {
+        const safePatch: Record<number, GlyphData> = {};
+        for (const [keyStr, nextGlyph] of Object.entries(glyphPatch)) {
+          const u = Number(keyStr);
+          if (prev.glyphs[u]?.locked) continue;
+          safePatch[u] = nextGlyph;
+        }
+        if (Object.keys(safePatch).length === 0) return prev;
+        return {
+          ...prev,
+          glyphs: { ...prev.glyphs, ...safePatch },
+          updatedAt: Date.now(),
+        };
+      });
       onShowToast(`${updatedCount} 件のグリフにアンカー候補を設定しました`, 'success');
     } else {
       onShowToast('新規に提案できる対象グリフはありませんでした（既に設定済みか未作字です）', 'info');

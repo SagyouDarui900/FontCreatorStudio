@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnchorColorTheme, UserPreferences } from '../../types';
-import { ThemeClasses } from '../../utils/theme';
+import { ThemeClasses, ThemeMode, resolveThemeMode } from '../../utils/theme';
 import { getAnchorColorPalette } from '../../utils/userPreferences';
 import { STORAGE_KEYS, setBooleanStorageItem, setStorageItem } from '../../utils/storageKeys';
 import { SliderRow } from '../modals/SliderRow';
@@ -9,6 +9,7 @@ export interface CanvasPrefsTabProps {
   preferences: UserPreferences;
   updatePreferences: (patch: Partial<UserPreferences> | ((prev: UserPreferences) => UserPreferences)) => void;
   isLight: boolean;
+  theme?: ThemeMode;
   themeClasses: ThemeClasses;
   sectionCardClass: string;
   labelMutedClass: string;
@@ -21,13 +22,105 @@ export const CanvasPrefsTab: React.FC<CanvasPrefsTabProps> = ({
   preferences,
   updatePreferences,
   isLight,
+  theme,
   themeClasses,
   sectionCardClass,
   labelMutedClass,
   anchorPalette,
   dispatchLocalPrefsChanged,
   onShowToast,
-}) => (
+}) => {
+  const resolvedTheme = theme ? resolveThemeMode(theme) : isLight ? 'light' : 'dark';
+  const defaultGridColor =
+    resolvedTheme === 'gray-light'
+      ? '#64748b'
+      : resolvedTheme === 'cool-light'
+      ? '#0284c7'
+      : resolvedTheme === 'sepia'
+      ? '#8c673b'
+      : resolvedTheme === 'warm'
+      ? '#c2410c'
+      : resolvedTheme === 'nord'
+      ? '#81a1c1'
+      : resolvedTheme === 'navy'
+      ? '#60a5fa'
+      : resolvedTheme === 'slate'
+      ? '#94a3b8'
+      : resolvedTheme === 'monochrome'
+      ? '#18181b'
+      : resolvedTheme === 'monochrome-dark'
+      ? '#d4d4d8'
+      : isLight
+      ? '#059669'
+      : '#34d399';
+  const defaultBgColor =
+    resolvedTheme === 'gray-light'
+      ? '#fafbfc'
+      : resolvedTheme === 'cool-light'
+      ? '#ffffff'
+      : resolvedTheme === 'sepia'
+      ? '#faf5eb'
+      : resolvedTheme === 'warm'
+      ? '#fffdf7'
+      : resolvedTheme === 'nord'
+      ? '#2e3440'
+      : resolvedTheme === 'navy'
+      ? '#111a2e'
+      : resolvedTheme === 'slate'
+      ? '#222329'
+      : resolvedTheme === 'monochrome'
+      ? '#ffffff'
+      : resolvedTheme === 'monochrome-dark'
+      ? '#000000'
+      : isLight
+      ? '#ffffff'
+      : '#161f19';
+  const defaultGlyphFillColor =
+    resolvedTheme === 'gray-light'
+      ? '#111827'
+      : resolvedTheme === 'cool-light'
+      ? '#0f172a'
+      : resolvedTheme === 'sepia'
+      ? '#2d2217'
+      : resolvedTheme === 'warm'
+      ? '#292019'
+      : resolvedTheme === 'nord'
+      ? '#eceff4'
+      : resolvedTheme === 'navy'
+      ? '#f8fafc'
+      : resolvedTheme === 'slate'
+      ? '#e4e4e7'
+      : resolvedTheme === 'monochrome'
+      ? '#000000'
+      : resolvedTheme === 'monochrome-dark'
+      ? '#ffffff'
+      : isLight
+      ? '#1f2937'
+      : '#ecfdf5';
+  const defaultGlyphStrokeColor =
+    resolvedTheme === 'gray-light'
+      ? '#1d4ed8'
+      : resolvedTheme === 'cool-light'
+      ? '#0369a1'
+      : resolvedTheme === 'sepia'
+      ? isLight ? '#78350f' : '#fbbf24'
+      : resolvedTheme === 'warm'
+      ? isLight ? '#c2410c' : '#fb923c'
+      : resolvedTheme === 'nord'
+      ? isLight ? '#5e81ac' : '#88c0d0'
+      : resolvedTheme === 'navy'
+      ? '#38bdf8'
+      : resolvedTheme === 'slate'
+      ? '#93c5fd'
+      : resolvedTheme === 'monochrome'
+      ? '#0f172a'
+      : resolvedTheme === 'monochrome-dark'
+      ? '#f8fafc'
+      : isLight
+      ? '#0284c7'
+      : '#38bdf8';
+
+  return (
   <div className="space-y-3.5">
     <div className={sectionCardClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -436,10 +529,10 @@ export const CanvasPrefsTab: React.FC<CanvasPrefsTabProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {(
           [
-            { key: 'canvasGridColor', label: '方眼グリッド線色', fallback: isLight ? '#059669' : '#34d399' },
-            { key: 'canvasBgColor', label: '字枠（EMボックス）背景色', fallback: isLight ? '#ffffff' : '#161f19' },
-            { key: 'canvasGlyphFillColor', label: '文字の塗り色', fallback: isLight ? '#1c1917' : '#e7e5e4' },
-            { key: 'canvasGlyphStrokeColor', label: '輪郭線の色', fallback: isLight ? '#059669' : '#34d399' },
+            { key: 'canvasGridColor', label: '方眼グリッド線色', fallback: defaultGridColor },
+            { key: 'canvasBgColor', label: '字枠（EMボックス）背景色', fallback: defaultBgColor },
+            { key: 'canvasGlyphFillColor', label: '文字の塗り色', fallback: defaultGlyphFillColor },
+            { key: 'canvasGlyphStrokeColor', label: '輪郭線の色', fallback: defaultGlyphStrokeColor },
           ] as const
         ).map((item) => {
           const val = preferences[item.key];
@@ -492,4 +585,5 @@ export const CanvasPrefsTab: React.FC<CanvasPrefsTabProps> = ({
       </div>
     </div>
   </div>
-);
+  );
+};

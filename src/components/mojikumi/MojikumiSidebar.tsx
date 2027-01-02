@@ -127,9 +127,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
               onClick={() => onChangeSidebarTab(tab.id)}
               className={`py-1.5 min-h-[44px] sm:min-h-0 px-1 rounded-md text-[11px] text-center transition-colors duration-150 truncate ${
                 isSel
-                  ? isLight
-                    ? 'bg-white text-emerald-900 border border-stone-200 font-bold'
-                    : 'bg-emerald-800 text-white font-bold'
+                  ? `${themeClasses.activeTool} font-bold`
                   : isLight
                   ? 'text-stone-500 hover:text-stone-900'
                   : `${themeClasses.textMuted} hover:text-stone-100`
@@ -152,7 +150,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
             <div className="space-y-1.5">
               <label className={`font-bold flex items-center justify-between ${themeClasses.textPrimary}`}>
                 <span>青空文庫 著作権満了名作</span>
-                <Bookmark className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Bookmark className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
               </label>
 
               {pendingWorkSwitch && (
@@ -193,9 +191,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                       onClick={() => onSelectWork(work)}
                       className={`w-full text-left p-2 rounded-lg border cursor-pointer transition-colors duration-150 ${
                         isSelected
-                          ? isLight
-                            ? 'bg-emerald-50/80 border-emerald-500 text-emerald-950 font-medium ring-1 ring-emerald-500'
-                            : 'bg-emerald-950/60 border-emerald-500 text-emerald-100 font-medium ring-1 ring-emerald-500'
+                          ? 'bg-[var(--fcs-surface-hover)] border-[var(--fcs-selection-color)] text-[var(--fcs-text)] font-medium ring-1 ring-[var(--fcs-selection-color)]'
                           : isLight
                           ? 'bg-white border-stone-200 hover:bg-stone-50 text-stone-700'
                           : `${themeClasses.cardBg} hover:opacity-90`
@@ -236,8 +232,8 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                 rows={6}
                 className={`w-full p-2.5 rounded-lg border text-xs resize-y min-h-[112px] font-sans leading-relaxed ${
                   isLight
-                    ? 'bg-white border-stone-300 text-stone-900 focus:ring-1 focus:ring-emerald-500'
-                    : `${themeClasses.cardBg} focus:ring-1 focus:ring-emerald-400`
+                    ? 'bg-white border-stone-300 text-stone-900 focus:ring-1 focus:ring-[var(--fcs-selection-color)]'
+                    : `${themeClasses.cardBg} focus:ring-1 focus:ring-[var(--fcs-selection-color)]`
                 }`}
                 placeholder="組版を検証する文章を入力..."
               />
@@ -306,9 +302,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                     onClick={() => onSelectPreset(pid)}
                     className={`p-2.5 rounded-lg border text-left transition-colors duration-150 ${
                       isSelected
-                        ? isLight
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold ring-1 ring-emerald-500'
-                          : 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-bold ring-1 ring-emerald-500'
+                        ? 'bg-[var(--fcs-surface-hover)] border-[var(--fcs-selection-color)] text-[var(--fcs-text)] font-bold ring-1 ring-[var(--fcs-selection-color)]'
                         : isLight
                         ? 'bg-white border-stone-200 hover:bg-stone-50 text-stone-700'
                         : `${themeClasses.cardBg} hover:opacity-90`
@@ -316,7 +310,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold">{p.name}</span>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[var(--fcs-selection-color)]" />}
                     </div>
                     <p className={`text-[11px] ${themeClasses.textMuted} pt-0.5 line-clamp-1`}>
                       {p.description}
@@ -445,7 +439,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
         <button
           type="button"
           onClick={() => onChangeMobileTab('preview')}
-          className="w-full min-h-[42px] py-2.5 rounded-lg bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1 transition-colors duration-150 cursor-pointer"
+          className={`w-full min-h-[42px] py-2.5 rounded-lg font-bold text-xs flex items-center justify-center space-x-1 transition-colors duration-150 cursor-pointer ${themeClasses.accentBtn}`}
         >
           <span>プレビューに戻る</span>
         </button>

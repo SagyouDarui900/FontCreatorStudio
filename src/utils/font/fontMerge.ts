@@ -6,6 +6,7 @@ import { resolveGlyphContoursForTools } from '../glyphCompletion';
 import { cloneContours } from '../customParts';
 import { getContoursBoundingBox, transformContours } from '../path';
 import { DEFAULT_UPM, resolveBaselineY } from './constants';
+import { parseKerningPairKey } from './validation';
 
 export type MergeRangeKey =
   | 'hiragana'
@@ -242,7 +243,7 @@ export function computeFontMergePreview(
 
       const existsInBase = sourceByUnicode.get(u) === 'base';
       if (existsInBase) {
-        if (options.conflictMode === 'preferSecondary') {
+        if (options.conflictMode === 'preferSecondary' && !baseProject.glyphs?.[u]?.locked) {
           rangeCounts[range].willReplace++;
           replacedBySecondaryCount++;
           keptBaseCount--;
@@ -288,7 +289,9 @@ export function buildMergedFontProject(
     const range = classifyMergeRange(u);
     if (!options.selectedRanges[range]) continue;
     const existsInBase = hasUsableGlyphData(baseProject.glyphs?.[u], baseProject);
-    if (existsInBase && options.conflictMode !== 'preferSecondary') continue;
+    if (existsInBase && (options.conflictMode !== 'preferSecondary' || baseProject.glyphs?.[u]?.locked)) {
+      continue;
+    }
 
     nextGlyphs[u] = adaptSecondaryGlyphToBase(g, secondaryProject, baseProject, options);
     mergedUnicodes.push(u);
@@ -303,15 +306,18 @@ export function buildMergedFontProject(
     for (const [pairKey, val] of Object.entries(secondaryProject.kerning)) {
       if (!Number.isFinite(val) || val === 0) continue;
       if (pairKey in nextKerning && options.conflictMode !== 'preferSecondary') continue;
-      const parts = pairKey.split(',');
-      if (parts.length === 2) {
-        const leftU = parts[0].codePointAt(0);
-        const rightU = parts[1].codePointAt(0);
-        if (leftU === undefined || rightU === undefined) continue;
-        // Skip pairs referencing characters not present in output or untouched base-only pairs
-        if (!nextGlyphs[leftU] || !nextGlyphs[rightU]) continue;
-        if (!mergedUnicodeSet.has(leftU) && !mergedUnicodeSet.has(rightU)) continue;
+      const parsed = parseKerningPairKey(pairKey);
+      if (parsed.left === null || parsed.right === null) continue;
+      const leftU = parsed.left;
+      const rightU = parsed.right;
+      // Skip pairs referencing characters without usable contour data or untouched base-only pairs
+      if (
+        !hasUsableGlyphData(nextGlyphs[leftU], baseProject) ||
+        !hasUsableGlyphData(nextGlyphs[rightU], baseProject)
+      ) {
+        continue;
       }
+      if (!mergedUnicodeSet.has(leftU) && !mergedUnicodeSet.has(rightU)) continue;
       nextKerning[pairKey] = Math.round(val * kernScale);
     }
   }

@@ -40,6 +40,7 @@ interface RasterMiniCanvasProps {
   upm: number;
   renderingMode: RenderingMode;
   isLight: boolean;
+  accentHex?: string;
   sizePx?: number;
   className?: string;
 }
@@ -50,6 +51,7 @@ const RasterMiniCanvas: React.FC<RasterMiniCanvasProps> = ({
   upm,
   renderingMode,
   isLight,
+  accentHex,
   sizePx = 180,
   className = '',
 }) => {
@@ -57,8 +59,8 @@ const RasterMiniCanvas: React.FC<RasterMiniCanvasProps> = ({
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    renderRasterPreviewToCanvas(canvas, contours, ppem, upm, renderingMode, isLight);
-  }, [contours, ppem, upm, renderingMode, isLight]);
+    renderRasterPreviewToCanvas(canvas, contours, ppem, upm, renderingMode, isLight, accentHex);
+  }, [contours, ppem, upm, renderingMode, isLight, accentHex]);
 
   return (
     <canvas
@@ -136,9 +138,10 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
           ),
     [currentGlyph, upm, metadata, pixelFontSettings]
   );
-  const rawActiveContours = enablePreview ? fittedGlyph.contours : unhintedContours;
+  const rawActiveContours = enablePreview && !isPixelOnly ? fittedGlyph.contours : unhintedContours;
   const activeContours =
     rawActiveContours && rawActiveContours.length > 0 ? rawActiveContours : unhintedContours;
+  const effectivePreviewHinted = enablePreview && !isPixelOnly;
   const viewBox = useMemo(() => getSafeGlyphViewBox(activeContours, upm), [activeContours, upm]);
   const [vbX, vbY, vbW, vbH] = parseViewBoxNumbers(viewBox, upm);
   const unhintedViewBox = useMemo(() => getSafeGlyphViewBox(unhintedContours, upm), [unhintedContours, upm]);
@@ -151,6 +154,12 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
   const deferredConfig = useDeferredValue(config);
 
   const waterfallEntries = useMemo(() => {
+    if (isPixelOnly) {
+      return WATERFALL_LOW_RES_PPEMS.map((ppem) => ({
+        ppem,
+        afterContours: unhintedContours,
+      }));
+    }
     const baseGlyph: GlyphData =
       currentGlyph.contours && currentGlyph.contours.length > 0
         ? currentGlyph
@@ -170,7 +179,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
         afterContours: fitted.contours,
       };
     });
-  }, [currentGlyph, unhintedContours, upm, deferredConfig, metadata]);
+  }, [currentGlyph, isPixelOnly, unhintedContours, upm, deferredConfig, metadata]);
 
   return (
     <div
@@ -184,7 +193,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
             「{currentGlyph.char}」 (U+{selectedUnicode.toString(16).toUpperCase()}) — {selectedPpem}px
           </span>
           {selectedIvsKey && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
+            <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${themeClasses.accentBadge} ${themeClasses.accentBorder}`}>
               IVS異体字
             </span>
           )}
@@ -302,9 +311,9 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
                 <path
                   key={group.id}
                   d={group.d}
-                  fill={isLight ? '#1c1917' : '#34d399'}
+                  fill={isLight ? '#1c1917' : themeClasses.accentHex}
                   fillRule={group.fillRule}
-                  opacity={enablePreview ? '0.9' : '1.0'}
+                  opacity={effectivePreviewHinted ? '0.9' : '1.0'}
                 />
               ))}
             </svg>
@@ -314,7 +323,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
             <span className="flex items-center space-x-1">
               <span className="w-2.5 h-2.5 rounded-xs bg-cyan-500 inline-block" />
               <span>縦</span>
-              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block ml-2" />
+              <span className="w-2.5 h-2.5 rounded-xs bg-[var(--fcs-selection-color)] inline-block ml-2" />
               <span>横</span>
             </span>
             <span className="font-mono text-[10px]">UPM: {upm}</span>
@@ -332,7 +341,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
               <span>{selectedPpem}px ラスタライズ比較</span>
             </span>
             <div className="flex items-center gap-1.5 shrink-0">
-              {enablePreview && (
+              {effectivePreviewHinted && (
                 <button
                   type="button"
                   onClick={() => setCompareBeforeAfter((v) => !v)}
@@ -353,7 +362,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
 
           {/* Canvas Pixel Display */}
           <div className={`w-full h-48 sm:h-64 border rounded-xl flex items-center justify-center p-2 sm:p-3 overflow-hidden ${themeClasses.cardBg}`}>
-            {compareBeforeAfter && enablePreview ? (
+            {compareBeforeAfter && effectivePreviewHinted ? (
               <div className="grid grid-cols-2 gap-2.5 items-center justify-items-center w-full h-full">
                 <div className="flex flex-col items-center gap-1 min-w-0">
                   <span className={`text-[10px] font-bold ${themeClasses.textMuted}`}>
@@ -365,19 +374,20 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
                     upm={upm}
                     renderingMode={renderingMode}
                     isLight={isLight}
+                    accentHex={themeClasses.accentHex}
                     sizePx={190}
                     className={`w-[120px] h-[120px] sm:w-[156px] sm:h-[156px] rounded-lg border ${themeClasses.border}`}
                   />
                 </div>
                 <div className="flex flex-col items-center gap-1 min-w-0">
-                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className={`text-[10px] font-bold ${themeClasses.accentText}`}>
                     整列後 ({selectedPpem}px)
                   </span>
                   <canvas
                     ref={canvasRef}
                     width={280}
                     height={280}
-                    className="w-[120px] h-[120px] sm:w-[156px] sm:h-[156px] rounded-lg border border-emerald-500/40"
+                    className={`w-[120px] h-[120px] sm:w-[156px] sm:h-[156px] rounded-lg border ${themeClasses.accentBorder}`}
                   />
                 </div>
               </div>
@@ -395,7 +405,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
           <div className="flex items-center justify-between pt-1">
             <div className="flex items-center space-x-2 sm:space-x-3">
               <span className={`text-[10px] sm:text-[11px] font-bold ${themeClasses.textMuted}`}>原寸 ({selectedPpem}px):</span>
-              {enablePreview && compareBeforeAfter && unhintedGroups.length > 0 && (
+              {effectivePreviewHinted && compareBeforeAfter && unhintedGroups.length > 0 && (
                 <div
                   className={`p-1 rounded-lg border inline-flex items-center justify-center min-w-[28px] min-h-[28px] opacity-80 ${themeClasses.cardBg}`}
                   title="補正前の原寸"
@@ -420,7 +430,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
               )}
               <div
                 className={`p-1.5 sm:p-2 rounded-lg border inline-flex items-center justify-center min-w-[32px] min-h-[32px] ${themeClasses.cardBg}`}
-                title={enablePreview ? '整列後の原寸' : '原寸プレビュー'}
+                title={effectivePreviewHinted ? '整列後の原寸' : '原寸プレビュー'}
               >
                 {renderedGroups.length > 0 ? (
                   <svg
@@ -434,7 +444,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
                       <path
                         key={group.id}
                         d={group.d}
-                        fill={isLight ? '#1c1917' : '#34d399'}
+                        fill={isLight ? '#1c1917' : themeClasses.accentHex}
                         fillRule={group.fillRule}
                       />
                     ))}
@@ -489,6 +499,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
                     upm={upm}
                     renderingMode={renderingMode}
                     isLight={isLight}
+                    accentHex={themeClasses.accentHex}
                     sizePx={60}
                     className={`w-11 h-11 rounded border ${themeClasses.border}`}
                   />
@@ -498,8 +509,9 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
                     upm={upm}
                     renderingMode={renderingMode}
                     isLight={isLight}
+                    accentHex={themeClasses.accentHex}
                     sizePx={60}
-                    className="w-11 h-11 rounded border border-emerald-500/40"
+                    className={`w-11 h-11 rounded border ${themeClasses.accentBorder}`}
                   />
                 </div>
               </button>

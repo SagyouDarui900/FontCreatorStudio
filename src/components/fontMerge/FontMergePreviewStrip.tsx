@@ -42,7 +42,7 @@ export const FontMergePreviewStrip: React.FC<FontMergePreviewStripProps> = ({
       />
       <div className={`flex flex-wrap items-center gap-3 text-[11px] ${themeClasses.textMuted}`}>
         <span className="inline-flex items-center gap-1">
-          <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+          <CheckCircle2 className={`w-3 h-3 ${themeClasses.accentText} shrink-0`} />
           自作グリフ
         </span>
         <span className="inline-flex items-center gap-1">

@@ -61,13 +61,17 @@ function makeProject(): FontProject {
   };
 }
 
-function renderHook(project: FontProject) {
+function renderHook(
+  project: FontProject,
+  options?: { onUpmScaled?: (oldUpm: number, newUpm: number) => void }
+) {
   let currentProj = project;
   const setProject = vi.fn((updater: React.SetStateAction<FontProject>) => {
     currentProj = typeof updater === 'function' ? updater(currentProj) : updater;
   });
   const onShowToast = vi.fn();
   const onProjectReplaced = vi.fn();
+  const onUpmScaled = options?.onUpmScaled ?? vi.fn();
   let api!: ReturnType<typeof useProjectFileIO>;
 
   function Harness() {
@@ -75,6 +79,7 @@ function renderHook(project: FontProject) {
       project: currentProj,
       setProject,
       onProjectReplaced,
+      onUpmScaled,
       onShowToast,
     });
     return null;
@@ -102,6 +107,7 @@ function renderHook(project: FontProject) {
     setProject,
     onShowToast,
     onProjectReplaced,
+    onUpmScaled,
     unmount: () => {
       act(() => {
         root.unmount();
@@ -625,6 +631,297 @@ describe('useProjectFileIO backup-and-reset', () => {
 
     vi.unstubAllGlobals();
     h.unmount();
+  });
+
+  it('protects locked IVS variants during overwrite font import and dedupes kerning keys by canonical glyph pair', async () => {
+    const project: FontProject = {
+      ...makeProject(),
+      ivsVariants: {
+        '9089_E0100': {
+          id: '9089_E0100',
+          baseUnicode: 0x9089,
+          selectorCode: 0xe0100,
+          glyph: {
+            unicode: 0x9089,
+            char: '邊',
+            name: 'u9089_E0100',
+            advanceWidth: 1000,
+            lsb: 40,
+            locked: true,
+            contours: [{ id: 'locked-c', closed: true, nodes: [{ id: 'ln1', x: 11, y: 22, type: 'corner' }] }],
+          },
+        },
+        '9089_E0101': {
+          id: '9089_E0101',
+          baseUnicode: 0x9089,
+          selectorCode: 0xe0101,
+          glyph: {
+            unicode: 0x9089,
+            char: '邊',
+            name: 'u9089_E0101',
+            advanceWidth: 1000,
+            lsb: 40,
+            locked: false,
+            contours: [],
+          },
+        },
+      },
+      kerning: {
+        AV: -40,
+      },
+    };
+    const h = renderHook(project);
+
+    const fontIo = await import('../../utils/font/io');
+    vi.spyOn(fontIo, 'loadFontFromFile').mockResolvedValue({
+      metadata: { familyName: 'MergeFont', unitsPerEm: 1000 },
+      glyphs: {
+        0x3044: {
+          unicode: 0x3044,
+          char: 'い',
+          name: 'uni3044',
+          advanceWidth: 1000,
+          lsb: 50,
+          contours: [],
+        },
+      },
+      ivsVariants: {
+        '9089_E0100': {
+          id: '9089_E0100',
+          baseUnicode: 0x9089,
+          selectorCode: 0xe0100,
+          glyph: {
+            unicode: 0x9089,
+            char: '邊',
+            name: 'u9089_E0100',
+            advanceWidth: 900,
+            lsb: 10,
+            contours: [],
+          },
+        },
+        '9089_E0101': {
+          id: '9089_E0101',
+          baseUnicode: 0x9089,
+          selectorCode: 0xe0101,
+          glyph: {
+            unicode: 0x9089,
+            char: '邊',
+            name: 'u9089_E0101',
+            advanceWidth: 900,
+            lsb: 10,
+            contours: [{ id: 'new-c', closed: true, nodes: [{ id: 'nn1', x: 5, y: 5, type: 'corner' }] }],
+          },
+        },
+      },
+      kerning: {
+        '65_86': -80,
+        '65_87': -25,
+      },
+      report: {
+        noUnicodeGlyphs: 0,
+        noUnicodeGlyphNames: [],
+        duplicateUnicodes: 0,
+        duplicateUnicodeLabels: [],
+        kerningPairsImported: 2,
+        kerningPairsSkipped: 0,
+        kerningTablesPresent: true,
+        verticalSubstitutionsImported: 0,
+        ligaturesImported: 0,
+        internalGlyphsImported: 0,
+      },
+    });
+
+    const fakeFontEvent = {
+      target: { files: [{ name: 'MergeFont.ttf' }], value: 'fakepath' },
+    } as unknown as React.ChangeEvent<HTMLInputElement>;
+
+    await act(async () => {
+      await h.api.handleImportTtf(fakeFontEvent);
+    });
+
+    // Test addOnly: '65_86' aliases existing 'AV', so only '65_87' is added
+    act(() => {
+      h.api.applyPendingFontImport('addOnly');
+    });
+    expect(h.currentProj.kerning).toEqual({ AV: -40, '65_87': -25 });
+    expect(h.currentProj.ivsVariants?.['9089_E0100']?.glyph.advanceWidth).toBe(1000);
+
+    // Re-import and test overwrite: locked IVS stays intact, unlocked IVS updates, stale 'AV' replaced by '65_86'
+    await act(async () => {
+      await h.api.handleImportTtf(fakeFontEvent);
+    });
+    act(() => {
+      h.api.applyPendingFontImport('overwrite');
+    });
+    expect(h.currentProj.ivsVariants?.['9089_E0100']?.glyph.advanceWidth).toBe(1000);
+    expect(h.currentProj.ivsVariants?.['9089_E0101']?.glyph.advanceWidth).toBe(900);
+    expect(h.currentProj.kerning).toEqual({ '65_86': -80, '65_87': -25 });
+    expect(h.onShowToast).toHaveBeenCalledWith(
+      expect.stringContaining('ロック保護によりIVS異体字 1件をスキップ'),
+      'success'
+    );
+
+    h.unmount();
+  });
+
+  it('calls onUpmScaled when an empty project imports a font with a different UPM', async () => {
+    const emptyProj: FontProject = {
+      ...makeProject(),
+      glyphs: {},
+      metadata: { ...makeProject().metadata, unitsPerEm: 1000 },
+    };
+    const onUpmScaled = vi.fn();
+    const h = renderHook(emptyProj, { onUpmScaled });
+
+    const fontIo = await import('../../utils/font/io');
+    vi.spyOn(fontIo, 'loadFontFromFile').mockResolvedValue({
+      metadata: { familyName: 'Upm2048Font', unitsPerEm: 2048 },
+      glyphs: {
+        0x3042: {
+          unicode: 0x3042,
+          char: 'あ',
+          name: 'uni3042',
+          advanceWidth: 2048,
+          lsb: 100,
+          contours: [],
+        },
+      },
+      report: {
+        noUnicodeGlyphs: 0,
+        noUnicodeGlyphNames: [],
+        duplicateUnicodes: 0,
+        duplicateUnicodeLabels: [],
+        kerningPairsImported: 0,
+        kerningPairsSkipped: 0,
+        kerningTablesPresent: false,
+        verticalSubstitutionsImported: 0,
+        ligaturesImported: 0,
+        internalGlyphsImported: 0,
+      },
+    });
+
+    await act(async () => {
+      await h.api.handleImportTtf({
+        target: { files: [{ name: 'Upm2048Font.ttf' }], value: 'fakepath' },
+      } as unknown as React.ChangeEvent<HTMLInputElement>);
+    });
+
+    expect(onUpmScaled).toHaveBeenCalledWith(1000, 2048);
+    expect(h.currentProj.metadata.unitsPerEm).toBe(2048);
+    h.unmount();
+  });
+
+  it('ignores stale async font import and FileReader results after project reset', async () => {
+    const h = renderHook(makeProject());
+    let resolveLoad!: (val: Awaited<ReturnType<typeof fontIo.loadFontFromFile>>) => void;
+    const fontIo = await import('../../utils/font/io');
+    vi.spyOn(fontIo, 'loadFontFromFile').mockReturnValue(
+      new Promise((res) => {
+        resolveLoad = res;
+      })
+    );
+
+    const importPromise = h.api.handleImportTtf({
+      target: { files: [{ name: 'SlowFont.ttf' }], value: 'fakepath' },
+    } as unknown as React.ChangeEvent<HTMLInputElement>);
+
+    // Reset project before async import finishes
+    act(() => {
+      h.api.handleNewProjectWithCustomName('ResetProject');
+    });
+
+    await act(async () => {
+      resolveLoad({
+        metadata: { familyName: 'SlowFont' },
+        glyphs: {},
+        report: {
+          noUnicodeGlyphs: 0,
+          noUnicodeGlyphNames: [],
+          duplicateUnicodes: 0,
+          duplicateUnicodeLabels: [],
+          kerningPairsImported: 0,
+          kerningPairsSkipped: 0,
+          kerningTablesPresent: false,
+          verticalSubstitutionsImported: 0,
+          ligaturesImported: 0,
+          internalGlyphsImported: 0,
+        },
+      });
+      await importPromise;
+    });
+    expect(h.api.pendingFontImport).toBeNull();
+
+    // Delayed FileReader onload after project reset must also be ignored
+    const savedReader: {
+      onload: ((ev: { target: { result: string } }) => void) | null;
+      onerror: (() => void) | null;
+      onabort: (() => void) | null;
+      readAsText: () => void;
+    } = {
+      onload: null,
+      onerror: null,
+      onabort: null,
+      readAsText: () => {},
+    };
+    vi.stubGlobal(
+      'FileReader',
+      vi.fn(function () {
+        return savedReader;
+      }) as unknown as typeof FileReader
+    );
+
+    act(() => {
+      h.api.handleLoadProjectJson({
+        target: { files: [{ name: 'Slow.fontproj.json' }], value: 'fakepath' },
+      } as unknown as React.ChangeEvent<HTMLInputElement>);
+    });
+    act(() => {
+      h.api.handleNewProjectWithCustomName('NewerProject');
+    });
+    act(() => {
+      savedReader.onload?.({ target: { result: JSON.stringify(makeProject()) } });
+    });
+    expect(h.api.pendingProjectLoad).toBeNull();
+
+    vi.unstubAllGlobals();
+    h.unmount();
+  });
+
+  it('does not loop auto-sync writes when project.updatedAt is undefined', async () => {
+    vi.useFakeTimers();
+    try {
+      const noTimestampProj = { ...makeProject(), updatedAt: undefined } as unknown as FontProject;
+      const h = renderHook(noTimestampProj);
+      const mockHandle = {
+        name: 'NoUpdatedAt.fontproj.json',
+        queryPermission: vi.fn().mockResolvedValue('granted'),
+        requestPermission: vi.fn().mockResolvedValue('granted'),
+        createWritable: vi.fn().mockResolvedValue({
+          write: vi.fn().mockResolvedValue(undefined),
+          close: vi.fn().mockResolvedValue(undefined),
+        }),
+      };
+      vi.stubGlobal('showSaveFilePicker', vi.fn().mockResolvedValue(mockHandle));
+
+      await act(async () => {
+        await h.api.handleSaveToLocalFile(false);
+      });
+      expect(mockHandle.createWritable).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        h.api.setLocalFileAutoSync(true);
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1600);
+        await Promise.resolve();
+      });
+      expect(mockHandle.createWritable).toHaveBeenCalledTimes(1);
+
+      vi.unstubAllGlobals();
+      h.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

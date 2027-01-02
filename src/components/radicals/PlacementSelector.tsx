@@ -160,7 +160,7 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
                 type="checkbox"
                 checked={linkAsComponent}
                 onChange={(e) => onChangeLinkAsComponent(e.target.checked)}
-                className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer shrink-0"
+                className="w-3.5 h-3.5 accent-[var(--fcs-selection-color)] rounded cursor-pointer shrink-0"
               />
             </label>
           )}
@@ -183,7 +183,7 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
                 type="checkbox"
                 checked={preserveStrokeWidth}
                 onChange={(e) => onChangePreserveStrokeWidth(e.target.checked)}
-                className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer shrink-0"
+                className="w-3.5 h-3.5 accent-[var(--fcs-selection-color)] rounded cursor-pointer shrink-0"
               />
             </label>
           )}

@@ -23,6 +23,7 @@ export interface PendingBrushEvent {
   pressure: number;
   timeStamp: number;
   pointerType: string;
+  isFinal?: boolean;
 }
 
 export interface MouseSpeedAnchor {

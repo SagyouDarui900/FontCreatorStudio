@@ -19,6 +19,7 @@ interface UseProjectFileIOProps {
     options?: { includeProject?: boolean; label?: string }
   ) => void;
   commitProjectHistory?: () => void;
+  onUpmScaled?: (oldUpm: number, newUpm: number) => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onOpenExportModal?: () => void;
 }
@@ -30,6 +31,7 @@ export function useProjectFileIO({
   commitHistory,
   commitAtomicBatch,
   commitProjectHistory,
+  onUpmScaled,
   onShowToast,
   onOpenExportModal,
 }: UseProjectFileIOProps) {
@@ -41,6 +43,7 @@ export function useProjectFileIO({
   const isMountedRef = useRef<boolean>(true);
   const linkGenerationRef = useRef<number>(0);
   const ufoLoadGenerationRef = useRef<number>(0);
+  const fontLoadGenerationRef = useRef<number>(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -48,6 +51,7 @@ export function useProjectFileIO({
       isMountedRef.current = false;
       linkGenerationRef.current += 1;
       ufoLoadGenerationRef.current += 1;
+      fontLoadGenerationRef.current += 1;
     };
   }, []);
 
@@ -104,6 +108,7 @@ export function useProjectFileIO({
     isMountedRef,
     linkGenerationRef,
     ufoLoadGenerationRef,
+    fontLoadGenerationRef,
     pendingLinkedHandleRef: localSync.pendingLinkedHandleRef,
     resetLocalLink: localSync.resetLocalLink,
     activatePendingLinkedHandle: localSync.activatePendingLinkedHandle,
@@ -115,9 +120,12 @@ export function useProjectFileIO({
   const fontImportIO = useFontImportIO({
     setProject,
     latestProjectRef,
+    isMountedRef,
+    fontLoadGenerationRef,
     commitHistory,
     commitAtomicBatch,
     commitProjectHistory,
+    onUpmScaled,
     notify,
   });
 

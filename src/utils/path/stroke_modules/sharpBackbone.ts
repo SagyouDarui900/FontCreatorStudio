@@ -84,31 +84,34 @@ function buildGeometricBackbone(cleanPoints: Point[], strokeWidth: number): Poin
   }
   refinedBackbone.push(backbone[backbone.length - 1]);
 
-  // 45度/水平/垂直へのマイルドなスナップ（セグメントがほぼ直線・直角・対角線のときに端正な角を強調）
-  const snappedBackbone: Point[] = [{ ...refinedBackbone[0] }];
+  // 45度/水平/垂直へのマイルドなスナップ（全セグメント対象。端正な角を強調しつつ非スナップ辺でドリフトを吸収）
+  const snappedBackbone: Point[] = [{ x: Math.round(refinedBackbone[0].x), y: Math.round(refinedBackbone[0].y) }];
   for (let i = 1; i < refinedBackbone.length; i++) {
-    const prev = snappedBackbone[i - 1];
-    const curr = refinedBackbone[i];
-    const dx = curr.x - prev.x;
-    const dy = curr.y - prev.y;
-    const dist = Math.hypot(dx, dy);
+    const prevRaw = refinedBackbone[i - 1];
+    const currRaw = refinedBackbone[i];
+    const prevSnapped = snappedBackbone[snappedBackbone.length - 1];
+    const rawDx = currRaw.x - prevRaw.x;
+    const rawDy = currRaw.y - prevRaw.y;
+    const rawDist = Math.hypot(rawDx, rawDy);
 
-    if (dist < 2) continue;
+    if (rawDist < 2) continue;
 
-    const angleDeg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+    const angleDeg = ((Math.atan2(rawDy, rawDx) * 180) / Math.PI + 360) % 360;
     // 0, 45, 90, 135, 180, 225, 270, 315 度に近いかチェック
     const nearestOct = Math.round(angleDeg / 45) * 45;
     const diff = Math.abs(angleDeg - nearestOct);
 
-    if (diff <= 8 && i === refinedBackbone.length - 1) {
-      // 最終点のスナップ
+    if (diff <= 8 && rawDist >= 8) {
       const targetRad = (nearestOct * Math.PI) / 180;
+      const cosT = Math.cos(targetRad);
+      const sinT = Math.sin(targetRad);
+      const projDist = rawDx * cosT + rawDy * sinT;
       snappedBackbone.push({
-        x: Math.round(prev.x + Math.cos(targetRad) * dist),
-        y: Math.round(prev.y + Math.sin(targetRad) * dist),
+        x: Math.round(prevSnapped.x + cosT * projDist),
+        y: Math.round(prevSnapped.y + sinT * projDist),
       });
     } else {
-      snappedBackbone.push({ x: Math.round(curr.x), y: Math.round(curr.y) });
+      snappedBackbone.push({ x: Math.round(currRaw.x), y: Math.round(currRaw.y) });
     }
   }
 

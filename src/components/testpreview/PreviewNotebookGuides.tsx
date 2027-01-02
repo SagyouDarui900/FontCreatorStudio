@@ -25,7 +25,7 @@ export const NotebookGuideLegend: React.FC<{ writingMode: 'horizontal' | 'vertic
         </span>
         <span className="flex items-center space-x-1">
           <span className="w-3.5 h-0.5 border-b-2 border-dashed border-rose-500"></span>
-          <span>下限線 Base (一点鎖線)</span>
+          <span>下限線 Descender (一点鎖線)</span>
         </span>
       </>
     ) : (

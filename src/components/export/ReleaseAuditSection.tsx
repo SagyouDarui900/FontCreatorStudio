@@ -84,7 +84,7 @@ export const ReleaseAuditSection: React.FC<ReleaseAuditSectionProps> = React.mem
       </button>
 
       {isExpanded && (
-        <div className="p-2.5 space-y-1.5 border-t border-stone-200 dark:border-stone-700/80 max-h-56 overflow-y-auto">
+        <div className={`p-2.5 space-y-1.5 border-t max-h-56 overflow-y-auto ${themeClasses.border}`}>
           {report.items.length === 0 ? (
             <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold py-1 px-1">
               主要な公開前チェック項目に問題は見つかりませんでした（作字 {report.drawnGlyphCount}字）。

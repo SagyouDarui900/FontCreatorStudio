@@ -149,27 +149,29 @@ export function useOpenTypeRuleActions({
   );
 
   const handleAutoDetectVerticalGlyphs = useCallback(() => {
-    let count = 0;
+    const matchCount = config.verticalWriting.substitutions.filter(
+      (sub) => existingUnicodes.has(sub.vertUnicode) || existingUnicodes.has(sub.sourceUnicode)
+    ).length;
 
-    updateFeatures((curr) => {
-      const updatedSubs = curr.verticalWriting.substitutions.map((sub) => {
-        if (existingUnicodes.has(sub.vertUnicode) || existingUnicodes.has(sub.sourceUnicode)) {
-          count++;
-          return { ...sub, enabled: true };
-        }
-        return sub;
-      });
-      return {
+    if (matchCount > 0) {
+      updateFeatures((curr) => ({
         ...curr,
-        verticalWriting: { ...curr.verticalWriting, substitutions: updatedSubs },
-      };
-    });
+        verticalWriting: {
+          ...curr.verticalWriting,
+          substitutions: curr.verticalWriting.substitutions.map((sub) =>
+            existingUnicodes.has(sub.vertUnicode) || existingUnicodes.has(sub.sourceUnicode)
+              ? { ...sub, enabled: true }
+              : sub
+          ),
+        },
+      }));
+    }
 
     onShowToast(
-      `作字済みグリフから ${count} 件の縦書き対応ルールを自動有効化しました`,
-      count > 0 ? 'success' : 'info'
+      `作字済みグリフから ${matchCount} 件の縦書き対応ルールを自動有効化しました`,
+      matchCount > 0 ? 'success' : 'info'
     );
-  }, [existingUnicodes, onShowToast, updateFeatures]);
+  }, [config.verticalWriting.substitutions, existingUnicodes, onShowToast, updateFeatures]);
 
   const suggestedPuaUnicode = useMemo(() => {
     const usedTargets = new Set<number>(existingUnicodes);

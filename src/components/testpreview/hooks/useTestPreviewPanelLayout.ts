@@ -4,34 +4,13 @@ export interface UseTestPreviewPanelLayoutOptions {
   isOpen: boolean;
   onClose: () => void;
   isTopModal: boolean;
-  writingMode: 'horizontal' | 'vertical';
-  isWaterfall: boolean;
 }
 
 export function useTestPreviewPanelLayout({
   isOpen,
   onClose,
   isTopModal,
-  writingMode,
-  isWaterfall,
 }: UseTestPreviewPanelLayoutOptions) {
-  // Handle mouse wheel scrolling horizontally in vertical writing mode
-  const handleVerticalWheel = useCallback(
-    (e: React.WheelEvent<HTMLDivElement>) => {
-      if (writingMode === 'vertical' && !isWaterfall) {
-        const target = e.currentTarget;
-        if (
-          target.scrollWidth > target.clientWidth &&
-          Math.abs(e.deltaY) > Math.abs(e.deltaX) * 1.1 &&
-          e.deltaY !== 0
-        ) {
-          // Scroll leftward on wheel-down without inverting direction at scroll bounds
-          target.scrollLeft -= e.deltaY;
-        }
-      }
-    },
-    [writingMode, isWaterfall]
-  );
 
   // Variable Width & Collapsible Panel States (可変式UI)
   const [isSideAdjusterOpen, setIsSideAdjusterOpen] = useState<boolean>(true);
@@ -136,6 +115,10 @@ export function useTestPreviewPanelLayout({
 
   const handleDragStart = (e: React.PointerEvent) => {
     if (isDocked) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, select, input, textarea, a, [role="button"]')) {
+      return;
+    }
     e.preventDefault();
     try {
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -198,10 +181,13 @@ export function useTestPreviewPanelLayout({
   useEffect(() => {
     const handleResize = () => {
       setIsMobileScreen(window.innerWidth < 768);
+      if (!isDocked) {
+        setFloatingPos((prev) => clampFloatingPos(prev));
+      }
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [isDocked, clampFloatingPos]);
 
   // Handle keyboard shortcuts (Escape to exit fullscreen / close, F for fullscreen, Z for Zen/collapse)
   useEffect(() => {
@@ -249,7 +235,6 @@ export function useTestPreviewPanelLayout({
   }, [isOpen, isTopModal, isFullscreen, layoutMode, onClose]);
 
   return {
-    handleVerticalWheel,
     isSideAdjusterOpen,
     setIsSideAdjusterOpen,
     leftSidebarWidth,

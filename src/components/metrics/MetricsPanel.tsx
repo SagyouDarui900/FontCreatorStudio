@@ -397,6 +397,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
           {/* 3.2 Vertical Metrics (vmtx/vhea/VORG) & Anchor Placement */}
           {(onChangeVerticalMetrics || onChangeAnchors) && (
             <VerticalMetricsAnchorSection
+              selectedUnicode={selectedUnicode}
               upm={upm}
               contours={contours}
               bbox={bbox}

@@ -32,7 +32,6 @@ interface MojikumiDimensionsTabProps {
 }
 
 export const MojikumiDimensionsTab: React.FC<MojikumiDimensionsTabProps> = ({
-  isLight,
   themeClasses,
   fontSizeQ,
   onChangeFontSizeQ,
@@ -58,7 +57,7 @@ export const MojikumiDimensionsTab: React.FC<MojikumiDimensionsTabProps> = ({
           >
             -
           </button>
-          <span className="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400 text-[11px] min-w-[110px] text-center">
+          <span className={`font-mono tabular-nums font-bold ${themeClasses.accentText} text-[11px] min-w-[110px] text-center`}>
             {fontSizeQ}Q ({dimensions.fontSizePt}pt / {(fontSizeQ * 0.25).toFixed(2)}mm)
           </span>
           <button
@@ -78,7 +77,7 @@ export const MojikumiDimensionsTab: React.FC<MojikumiDimensionsTabProps> = ({
         step="0.5"
         value={fontSizeQ}
         onChange={(e) => onChangeFontSizeQ(Number(e.target.value))}
-        className="w-full accent-emerald-600"
+        className="w-full accent-[var(--fcs-selection-color)]"
       />
       <div className="text-[10px] text-stone-400 flex justify-between">
         <span>最小: 8Q (本文小注)</span>
@@ -99,7 +98,7 @@ export const MojikumiDimensionsTab: React.FC<MojikumiDimensionsTabProps> = ({
           >
             -
           </button>
-          <span className="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400 text-[11px] min-w-[110px] text-center">
+          <span className={`font-mono tabular-nums font-bold ${themeClasses.accentText} text-[11px] min-w-[110px] text-center`}>
             {lineFeedH}H ({dimensions.lineFeedPt}pt / {(lineFeedH * 0.25).toFixed(2)}mm)
           </span>
           <button
@@ -119,7 +118,7 @@ export const MojikumiDimensionsTab: React.FC<MojikumiDimensionsTabProps> = ({
         step="0.5"
         value={lineFeedH}
         onChange={(e) => onChangeLineFeedH(Number(e.target.value))}
-        className="w-full accent-emerald-600"
+        className="w-full accent-[var(--fcs-selection-color)]"
       />
       <div className="text-[10px] text-stone-400 flex justify-between tabular-nums">
         <span>
@@ -172,7 +171,7 @@ export const MojikumiDimensionsTab: React.FC<MojikumiDimensionsTabProps> = ({
         value={isManuscriptMode ? 20 : charsPerLine}
         disabled={isManuscriptMode}
         onChange={(e) => onChangeCharsPerLine(Number(e.target.value))}
-        className="w-full accent-emerald-600 disabled:opacity-50"
+        className="w-full accent-[var(--fcs-selection-color)] disabled:opacity-50"
       />
     </div>
 
@@ -213,17 +212,13 @@ export const MojikumiDimensionsTab: React.FC<MojikumiDimensionsTabProps> = ({
         value={isManuscriptMode ? 20 : lineCount}
         disabled={isManuscriptMode}
         onChange={(e) => onChangeLineCount(Number(e.target.value))}
-        className="w-full accent-emerald-600 disabled:opacity-50"
+        className="w-full accent-[var(--fcs-selection-color)] disabled:opacity-50"
       />
     </div>
 
     {/* Calculated Box Dimensions Card */}
     <div
-      className={`p-3 rounded-xl border space-y-2 ${
-        isLight
-          ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
-          : 'bg-emerald-950/40 border-emerald-800 text-emerald-200'
-      }`}
+      className={`p-3 rounded-xl border space-y-2 ${themeClasses.subtoolbarBg} ${themeClasses.accentBorder} ${themeClasses.textPrimary}`}
     >
       <div className="font-bold text-xs flex items-center space-x-1.5">
         <Sparkles className="w-3.5 h-3.5" />
@@ -275,9 +270,7 @@ export const MojikumiKinsokuTab: React.FC<MojikumiKinsokuTabProps> = ({
             onClick={() => onChangeKinsoku(ks.id)}
             className={`p-2 rounded-lg border text-left text-xs transition-colors duration-150 ${
               currentConfig.kinsoku === ks.id
-                ? isLight
-                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
-                  : 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-bold'
+                ? `${themeClasses.accentBadge} ${themeClasses.accentBorder} font-bold`
                 : isLight
                 ? 'bg-white border-stone-200 hover:bg-stone-50 text-stone-700'
                 : `${themeClasses.cardBg} hover:opacity-90`
@@ -301,9 +294,7 @@ export const MojikumiKinsokuTab: React.FC<MojikumiKinsokuTabProps> = ({
             onClick={() => onChangeBurasagari(bg.id)}
             className={`p-2 rounded-lg border text-center text-xs transition-colors duration-150 ${
               currentConfig.burasagari === bg.id
-                ? isLight
-                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
-                  : 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-bold'
+                ? `${themeClasses.accentBadge} ${themeClasses.accentBorder} font-bold`
                 : isLight
                 ? 'bg-white border-stone-200 hover:bg-stone-50 text-stone-700'
                 : `${themeClasses.cardBg} hover:opacity-90`
@@ -329,9 +320,7 @@ export const MojikumiKinsokuTab: React.FC<MojikumiKinsokuTabProps> = ({
             onClick={() => onChangeParagraphIndent(opt.id)}
             className={`p-2 rounded-lg border text-left text-xs transition-colors duration-150 ${
               currentConfig.paragraphIndent === opt.id
-                ? isLight
-                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
-                  : 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-bold'
+                ? `${themeClasses.accentBadge} ${themeClasses.accentBorder} font-bold`
                 : isLight
                 ? 'bg-white border-stone-200 hover:bg-stone-50 text-stone-700'
                 : `${themeClasses.cardBg} hover:opacity-90`
@@ -361,9 +350,7 @@ export const MojikumiKinsokuTab: React.FC<MojikumiKinsokuTabProps> = ({
             onClick={() => onChangeKinsokuAdjust(opt.id)}
             className={`p-2 rounded-lg border text-center text-xs transition-colors duration-150 ${
               currentConfig.kinsokuAdjust === opt.id
-                ? isLight
-                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
-                  : 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-bold'
+                ? `${themeClasses.accentBadge} ${themeClasses.accentBorder} font-bold`
                 : isLight
                 ? 'bg-white border-stone-200 hover:bg-stone-50 text-stone-700'
                 : `${themeClasses.cardBg} hover:opacity-90`

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { BatchUserPreset, CustomCharSet, UserPreferences } from '../types';
 import {
   clearPortableLocalSettings,
@@ -9,6 +9,7 @@ import {
   saveUserPreferences,
   sanitizeUserPreferences,
 } from '../utils/userPreferences';
+import { STORAGE_KEYS } from '../utils/storageKeys';
 import { generateId } from '../utils/path';
 
 export interface UserPreferencesContextType {
@@ -44,6 +45,20 @@ const UserPreferencesContext = createContext<UserPreferencesContextType>(fallbac
 
 export function UserPreferencesProvider({ children }: { children: React.ReactNode }) {
   const [preferences, setPreferences] = useState<UserPreferences>(() => loadUserPreferences());
+
+  useEffect(() => {
+    const handlePrefsSync = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[]; resetAll?: boolean }> | undefined)?.detail;
+      if (detail?.resetAll) return;
+      if (detail?.keys && !detail.keys.includes(STORAGE_KEYS.USER_PREFERENCES.primary)) {
+        return;
+      }
+      if (!detail?.keys) return;
+      setPreferences(loadUserPreferences());
+    };
+    window.addEventListener('fcs_local_prefs_changed', handlePrefsSync);
+    return () => window.removeEventListener('fcs_local_prefs_changed', handlePrefsSync);
+  }, []);
 
   const updatePreferences = useCallback(
     (

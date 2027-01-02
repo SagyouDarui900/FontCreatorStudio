@@ -221,7 +221,7 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
                 type="checkbox"
                 checked={typoSettings.embedBaseTable}
                 onChange={() => onToggleJapaneseTypo('embedBaseTable')}
-                className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+                className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 mt-0.5 shrink-0"
               />
               <span>
                 <strong className="block font-bold">BASE ベースライン表</strong>
@@ -235,7 +235,7 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
                 type="checkbox"
                 checked={typoSettings.autoHaltChws}
                 onChange={() => onToggleJapaneseTypo('autoHaltChws')}
-                className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+                className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 mt-0.5 shrink-0"
               />
               <span>
                 <strong className="block font-bold">約物自動ツメ (`halt`/`vhal`/`chws`/`vchw`)</strong>
@@ -249,7 +249,7 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
                 type="checkbox"
                 checked={typoSettings.autoNfdCcmp}
                 onChange={() => onToggleJapaneseTypo('autoNfdCcmp')}
-                className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+                className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 mt-0.5 shrink-0"
               />
               <span>
                 <strong className="block font-bold">NFD濁点合成 (`ccmp`)</strong>
@@ -387,7 +387,7 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
                       type="checkbox"
                       checked={rule.enabled}
                       onChange={() => onToggleContextualAlt(rule.id)}
-                      className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+                      className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 mt-0.5 shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="font-bold truncate">{rule.name}</div>
@@ -510,7 +510,7 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
                       type="checkbox"
                       checked={rule.enabled}
                       onChange={() => onToggleStylisticSet(rule.id)}
-                      className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+                      className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 mt-0.5 shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">

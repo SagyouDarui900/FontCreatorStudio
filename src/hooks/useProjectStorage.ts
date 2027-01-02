@@ -99,6 +99,7 @@ export function useProjectStorage({
 
   // Quota warning throttle ref & timers
   const lastQuotaWarningRef = useRef<number>(0);
+  const notifiedOversizedInfoProjectIdsRef = useRef<Set<string>>(new Set());
   const lastAutoSaveErrorToastRef = useRef<number>(0);
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const pendingIndexedDbProjectRef = useRef<{ project: FontProject; seq: number; waitingForRetry?: boolean } | null>(null);
@@ -259,6 +260,7 @@ export function useProjectStorage({
     projectRef,
     onShowToastRef,
     lastQuotaWarningRef,
+    notifiedOversizedInfoProjectIdsRef,
     lastAutoSaveErrorToastRef,
     autoSaveTimerRef,
     autoSaveRetryTimerRef,

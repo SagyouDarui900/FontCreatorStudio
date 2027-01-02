@@ -267,8 +267,6 @@ export async function compileExportArtifactBuffer(
     options?.subsetMode ?? 'all',
     options?.customText ?? ''
   );
-  assertValidFontProject(effectiveProject);
-
   if (format === 'web_kit_zip') {
     const kit = await buildWebFontKitZip(effectiveProject, {
       ...options,
@@ -282,6 +280,8 @@ export async function compileExportArtifactBuffer(
       warnings: kit.warnings,
     };
   }
+
+  assertValidFontProject(effectiveProject);
 
   if (format === 'woff2') {
     const ttfResult = compileFont(effectiveProject, {

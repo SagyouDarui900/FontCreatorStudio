@@ -118,6 +118,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     isOpen,
     initialSelectedUnicode,
     isLight,
+    accentHex: themeClasses.accentHex,
     onShowToast,
     commitHistory,
     commitBatchHistory,

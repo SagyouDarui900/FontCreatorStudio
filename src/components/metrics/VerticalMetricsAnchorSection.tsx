@@ -4,6 +4,7 @@ import { GlyphAnchor, PathContour, ThemeClasses } from '../../types';
 import { VerticalAnchorPointsSection } from './VerticalAnchorPointsSection';
 
 interface VerticalMetricsAnchorSectionProps {
+  selectedUnicode?: number;
   upm: number;
   contours: PathContour[];
   bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
@@ -30,6 +31,7 @@ interface VerticalMetricsAnchorSectionProps {
 
 
 export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSectionProps> = ({
+  selectedUnicode,
   upm,
   contours,
   bbox,
@@ -74,15 +76,15 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
 
   useEffect(() => {
     setVAdvText(vertAdvanceHeight !== undefined ? String(vertAdvanceHeight) : '');
-  }, [vertAdvanceHeight]);
+  }, [vertAdvanceHeight, selectedUnicode]);
 
   useEffect(() => {
     setVTsbText(vertTopSideBearing !== undefined ? String(vertTopSideBearing) : '');
-  }, [vertTopSideBearing]);
+  }, [vertTopSideBearing, selectedUnicode]);
 
   useEffect(() => {
     setVOrigText(vertOriginY !== undefined ? String(vertOriginY) : '');
-  }, [vertOriginY]);
+  }, [vertOriginY, selectedUnicode]);
 
   const commitVertAdv = () => {
     if (!onChangeVerticalMetrics || isGlyphLocked) return;
@@ -186,7 +188,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                       onChange={(e) => setVAdvText(e.target.value)}
                       onBlur={commitVertAdv}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitVertAdv();
+                        if (e.key === 'Enter') e.currentTarget.blur();
                       }}
                       className={`w-24 sm:w-20 min-w-0 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
                     />
@@ -216,7 +218,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                       onChange={(e) => setVTsbText(e.target.value)}
                       onBlur={commitVertTsb}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitVertTsb();
+                        if (e.key === 'Enter') e.currentTarget.blur();
                       }}
                       className={`w-24 sm:w-20 min-w-0 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
                     />
@@ -246,7 +248,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                       onChange={(e) => setVOrigText(e.target.value)}
                       onBlur={commitVertOriginY}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitVertOriginY();
+                        if (e.key === 'Enter') e.currentTarget.blur();
                       }}
                       className={`w-24 sm:w-20 min-w-0 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
                     />
@@ -270,6 +272,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
           {/* Anchor Points Section */}
           {onChangeAnchors && (
             <VerticalAnchorPointsSection
+              selectedUnicode={selectedUnicode}
               upm={upm}
               contours={contours}
               bbox={bbox}

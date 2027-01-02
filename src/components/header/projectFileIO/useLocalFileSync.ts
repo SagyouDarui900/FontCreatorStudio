@@ -63,7 +63,7 @@ export function useLocalFileSync({
     if (pendingLinkedHandleRef.current) {
       localFileHandleRef.current = pendingLinkedHandleRef.current;
       setLinkedLocalFileName(pendingLinkedHandleRef.current.name);
-      lastSyncedUpdatedAtRef.current = updatedAt ?? Date.now();
+      lastSyncedUpdatedAtRef.current = updatedAt ?? 0;
       setLastLocalSyncedAt(Date.now());
       pendingLinkedHandleRef.current = null;
     } else {
@@ -111,7 +111,7 @@ export function useLocalFileSync({
             localFileHandleRef.current = targetHandle;
             setLinkedLocalFileName(pickedName);
           }
-          lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
+          lastSyncedUpdatedAtRef.current = latest.updatedAt ?? 0;
           setLastLocalSyncedAt(Date.now());
           notify(`ローカルファイル『${writeRes.filename}』に直接保存しました`, 'success');
           return true;
@@ -166,7 +166,7 @@ export function useLocalFileSync({
           const res = await writeProjectToLocalFile(activeHandle, latest);
           if (!isMountedRef.current || linkGenerationRef.current !== scheduledGen) return;
           if (res.ok) {
-            lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
+            lastSyncedUpdatedAtRef.current = latest.updatedAt ?? 0;
             setLastLocalSyncedAt(Date.now());
           } else {
             setLocalFileAutoSync(false);

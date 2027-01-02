@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Layers, Upload, Merge } from 'lucide-react';
 import { FontProject } from '../types';
 import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
@@ -74,10 +74,21 @@ export const FontMergeModal: React.FC<FontMergeModalProps> = ({
   const [scaleAdvanceWidth, setScaleAdvanceWidth] = useState(true);
   const [mergeKerning, setMergeKerning] = useState(true);
   const [exportFormat, setExportFormat] = useState<ExportOutputFormat>('ttf');
-  const [outputFamilyName, setOutputFamilyName] = useState(
-    () => `${(project.metadata?.familyName || project.name || 'CustomFont').trim()} Merged`
-  );
+  const defaultOutputFamilyName = `${(project.metadata?.familyName || project.name || 'CustomFont').trim()} Merged`;
+  const [outputFamilyName, setOutputFamilyName] = useState(defaultOutputFamilyName);
+  const familyNameDirtyRef = useRef(false);
+  const prevProjectIdRef = useRef(project.id);
   const [previewText, setPreviewText] = useState('あいう漢字永国ABC123。');
+
+  useEffect(() => {
+    if (prevProjectIdRef.current !== project.id) {
+      prevProjectIdRef.current = project.id;
+      familyNameDirtyRef.current = false;
+      setOutputFamilyName(defaultOutputFamilyName);
+    } else if (!familyNameDirtyRef.current) {
+      setOutputFamilyName(defaultOutputFamilyName);
+    }
+  }, [project.id, defaultOutputFamilyName, isOpen]);
 
   const upm =
     project.metadata?.unitsPerEm && project.metadata.unitsPerEm > 0
@@ -201,7 +212,7 @@ export const FontMergeModal: React.FC<FontMergeModalProps> = ({
   ]);
 
   const handleApplyToProject = () => {
-    if (!secondaryProject) return;
+    if (!secondaryProject || isLoading || isExporting) return;
     const { project: merged, mergedUnicodes, summary } = buildMergedFontProject(
       project,
       secondaryProject,
@@ -236,7 +247,7 @@ export const FontMergeModal: React.FC<FontMergeModalProps> = ({
   };
 
   const handleExportMerged = async () => {
-    if (!secondaryProject) return;
+    if (!secondaryProject || isLoading || isExporting) return;
     setIsExporting(true);
     try {
       const { project: merged } = buildMergedFontProject(project, secondaryProject, {
@@ -290,7 +301,7 @@ export const FontMergeModal: React.FC<FontMergeModalProps> = ({
           onPrimary={() => {
             void handleExportMerged();
           }}
-          primaryDisabled={!secondaryProject || isExporting}
+          primaryDisabled={!secondaryProject || isLoading || isExporting}
           onCancel={onClose}
           theme={theme}
           themeClasses={themeClasses}
@@ -300,6 +311,8 @@ export const FontMergeModal: React.FC<FontMergeModalProps> = ({
                 type="button"
                 disabled={
                   !secondaryProject ||
+                  isLoading ||
+                  isExporting ||
                   previewSummary.addedFromSecondaryCount + previewSummary.replacedBySecondaryCount === 0
                 }
                 onClick={handleApplyToProject}
@@ -393,7 +406,10 @@ export const FontMergeModal: React.FC<FontMergeModalProps> = ({
           mergeKerning={mergeKerning}
           onChangeMergeKerning={setMergeKerning}
           outputFamilyName={outputFamilyName}
-          onChangeOutputFamilyName={setOutputFamilyName}
+          onChangeOutputFamilyName={(name) => {
+            familyNameDirtyRef.current = true;
+            setOutputFamilyName(name);
+          }}
           exportFormat={exportFormat}
           onChangeExportFormat={setExportFormat}
         />

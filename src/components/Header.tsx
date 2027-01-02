@@ -44,6 +44,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   commitHistory,
   commitAtomicBatch,
   commitProjectHistory,
+  onUpmScaled,
   canUndo,
   canRedo,
   onUndo,
@@ -83,6 +84,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   isGlyphLocked = false,
   onToggleLockGlyph,
   theme,
+  resolvedTheme,
   onToggleTheme,
   onChangeTheme,
   onShowToast,
@@ -143,6 +145,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     commitHistory,
     commitAtomicBatch,
     commitProjectHistory,
+    onUpmScaled,
     onShowToast,
     onOpenExportModal,
   });
@@ -185,8 +188,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     }
     return count;
   }, [project.glyphs]);
-  const isLight = isLightTheme(theme);
-  const themeClasses = getThemeClasses(theme);
+  const effectiveTheme = resolvedTheme ?? theme;
+  const isLight = isLightTheme(effectiveTheme);
+  const themeClasses = getThemeClasses(effectiveTheme);
   const viewportWidth = useViewportWidth();
   const isDesktopViewport = viewportWidth >= 640;
 
@@ -352,12 +356,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
         {/* In-App PWA Install Button (hidden below 1600px so 1536px/125%-scaled headers don't crowd; available in the tools menu) */}
         <div className="hidden min-[1600px]:flex items-center">
-          <PWAInstallButton isLight={isLight} theme={theme} />
+          <PWAInstallButton isLight={isLight} theme={effectiveTheme} />
         </div>
 
         {/* Theme Preset Selector Dropdown Trigger */}
         <ThemeMenuDropdown
           theme={theme}
+          resolvedTheme={resolvedTheme}
           isLight={isLight}
           cardBgClass={themeClasses.cardBg}
           isOpen={showThemeMenu}
@@ -431,7 +436,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             isOpen={isConfirmingNew}
             onClose={() => setIsConfirmingNew(false)}
             isLight={isLight}
-            theme={theme}
+            theme={effectiveTheme}
             project={project}
             glyphCount={glyphCount}
             newProjectName={newProjectName}
@@ -448,7 +453,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <TtcFacePickerModal
             pendingTtc={pendingTtcSelection}
             isLight={isLight}
-            theme={theme}
+            theme={effectiveTheme}
             onSelectFace={(idx) => {
               void selectTtcFace(idx);
             }}
@@ -463,7 +468,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <ImportFontConfirmModal
             pendingImport={pendingFontImport}
             isLight={isLight}
-            theme={theme}
+            theme={effectiveTheme}
             onConfirmOverwrite={() => applyPendingFontImport('overwrite')}
             onConfirmAddOnly={() => applyPendingFontImport('addOnly')}
             onCancel={cancelPendingFontImport}
@@ -477,7 +482,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <LoadProjectConfirmModal
             pendingLoad={pendingProjectLoad}
             isLight={isLight}
-            theme={theme}
+            theme={effectiveTheme}
             onConfirmLoad={applyPendingProjectLoad}
             onCancel={cancelPendingProjectLoad}
           />

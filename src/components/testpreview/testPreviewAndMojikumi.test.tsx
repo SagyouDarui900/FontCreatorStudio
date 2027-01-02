@@ -6,6 +6,7 @@ import { FontProject } from '../../types';
 import { balanceProjectGlyphMargins } from '../../utils/font/projectDefaults';
 import { TestPreviewModal } from './TestPreviewModal';
 import { createDefaultTestPreviewPersistedState } from './persistedState';
+import { buildFontFeatureSettings } from './previewCanvasTextRenderer';
 import { MojikumiStudioModal } from '../MojikumiStudioModal';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -512,5 +513,124 @@ describe('TestPreview & Mojikumi verification', () => {
       inputEl!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('disables kern/liga/dlig in buildFontFeatureSettings when openTypeFeatures.enabled is false', () => {
+    const disabled = buildFontFeatureSettings(
+      {
+        enabled: false,
+        verticalWriting: { enabled: false, defaultVertAdvance: 1000, vertOriginY: 800, substitutions: [] },
+        ligatures: [],
+        customKerningPairs: [],
+      } as unknown as FontProject['openTypeFeatures'],
+      'horizontal',
+      false
+    );
+    expect(disabled).toContain('"kern" 0');
+    expect(disabled).toContain('"liga" 0');
+    expect(disabled).toContain('"dlig" 0');
+    expect(disabled).not.toContain('"kern" 1');
+  });
+
+  it('keeps outer EM box at 1em with showCharBoxes + enableMixedFont, omits horizontal overflow-hidden, and labels Descender', () => {
+    const project = createTypesettingProject();
+    const persisted = {
+      ...createDefaultTestPreviewPersistedState(),
+      testText: 'Aあ',
+      showCharBoxes: true,
+      enableMixedFont: true,
+      mixedLatinScale: 0.8,
+      showNotebookGuides: true,
+      writingMode: 'horizontal' as const,
+    };
+    const { container } = renderIntoDom(
+      <TestPreviewModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={project}
+        setProject={vi.fn()}
+        theme="light"
+        onShowToast={vi.fn()}
+        persistedState={persisted}
+        onPersistedStateChange={vi.fn()}
+      />
+    );
+
+    const aBox = container.querySelector('span[title*="「A」"]') as HTMLElement | null;
+    expect(aBox).not.toBeNull();
+    expect(aBox!.style.height).toBe('1em');
+    expect(aBox!.style.fontSize).toBe('');
+    const innerLatin = Array.from(aBox!.querySelectorAll('span')).find((s) => s.textContent === 'A') as
+      | HTMLElement
+      | undefined;
+    expect(innerLatin?.style.fontSize).toBe('0.8em');
+
+    expect(container.textContent).toContain('下限線 Descender (一点鎖線)');
+    expect(container.textContent).not.toContain('下限線 Base (一点鎖線)');
+
+    const horizontalPaper = aBox!.closest('.w-full') as HTMLElement | null;
+    expect(horizontalPaper).not.toBeNull();
+    expect(horizontalPaper!.className).not.toContain('overflow-hidden');
+  });
+
+  it('prevents floating CharAdjustHeader interactive controls from initiating drag and avoids hardcoded emerald UI classes under sepia theme', () => {
+    const project = createTypesettingProject();
+    const { container } = renderIntoDom(
+      <TestPreviewModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={project}
+        setProject={vi.fn()}
+        theme="sepia"
+        onShowToast={vi.fn()}
+      />
+    );
+
+    // Non-emerald theme should not leave hardcoded emerald button/text/accent classes
+    const html = container.innerHTML;
+    expect(html).not.toContain('bg-emerald-');
+    expect(html).not.toContain('text-emerald-');
+    expect(html).not.toContain('accent-emerald-');
+
+    // Float the adjust panel
+    const undockBtn = container.querySelector(
+      'button[title*="フローティング"]'
+    ) as HTMLButtonElement | null;
+    expect(undockBtn).not.toBeNull();
+    act(() => {
+      undockBtn!.click();
+    });
+
+    const floatingEl = container.querySelector('.absolute.z-40') as HTMLElement | null;
+    expect(floatingEl).not.toBeNull();
+    const initialLeft = floatingEl!.style.left;
+    const headerSelect = floatingEl!.querySelector('select') as HTMLSelectElement | null;
+    const dockBtn = floatingEl!.querySelector('button[title*="固定ドック"]') as HTMLButtonElement | null;
+    expect(headerSelect).not.toBeNull();
+    expect(dockBtn).not.toBeNull();
+
+    // Select a glyph so the clear/close button is also rendered
+    act(() => {
+      headerSelect!.value = String(0x3042);
+      headerSelect!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const clearBtn = floatingEl!.querySelector('button[aria-label="選択を解除"]') as HTMLButtonElement | null;
+    expect(clearBtn).not.toBeNull();
+
+    // Pointer down on header controls should not drag the floating panel
+    for (const control of [headerSelect!, dockBtn!, clearBtn!]) {
+      const evt = new MouseEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 100,
+        clientY: 100,
+      });
+      act(() => {
+        control.dispatchEvent(evt);
+        window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 250, clientY: 220 }));
+        window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      });
+      expect(floatingEl!.style.left).toBe(initialLeft);
+    }
   });
 });

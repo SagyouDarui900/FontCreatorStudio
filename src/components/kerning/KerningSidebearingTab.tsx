@@ -164,7 +164,7 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
                 type="checkbox"
                 checked={includeIvsInSidebearings}
                 onChange={(e) => setIncludeIvsInSidebearings(e.target.checked)}
-                className="rounded accent-emerald-600 w-3.5 h-3.5"
+                className="rounded accent-[var(--fcs-selection-color)] w-3.5 h-3.5"
               />
               <span>IVS 異体字 ({ivsVariantCount}件) も対象カテゴリに合わせて一括調整する</span>
             </label>

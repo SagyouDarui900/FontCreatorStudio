@@ -60,7 +60,7 @@ export const MetricsTypesettingStrip: React.FC<MetricsTypesettingStripProps> = (
         文字をクリックして選択 · 境界線を左右ドラッグして LSB / 送り幅 / カーニングを直接調整
       </span>
       {activeLayout && (
-        <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+        <span className={`font-bold ${themeClasses.accentText} tabular-nums`}>
           選択中: 「{activeLayout.char}」 U+
           {activeLayout.unicode.toString(16).toUpperCase().padStart(4, '0')} · LSB {activeLayout.effectiveLsb} · Adv{' '}
           {writingMode === 'vertical' ? activeLayout.vertAdvance : activeLayout.advanceWidth} · RSB{' '}
@@ -198,6 +198,7 @@ export const MetricsTypesettingStrip: React.FC<MetricsTypesettingStripProps> = (
                             dragSessionRef.current = {
                               kind: 'moveBody',
                               unicode: item.unicode,
+                              pointerId: e.pointerId,
                               startClientX: e.clientX,
                               startClientY: e.clientY,
                               startValue: 0,
@@ -259,6 +260,7 @@ export const MetricsTypesettingStrip: React.FC<MetricsTypesettingStripProps> = (
                         dragSessionRef.current = {
                           kind: 'lsb',
                           unicode: item.unicode,
+                          pointerId: e.pointerId,
                           startClientX: e.clientX,
                           startClientY: e.clientY,
                           startValue: item.effectiveLsb,
@@ -308,6 +310,7 @@ export const MetricsTypesettingStrip: React.FC<MetricsTypesettingStripProps> = (
                         dragSessionRef.current = {
                           kind: 'advance',
                           unicode: item.unicode,
+                          pointerId: e.pointerId,
                           startClientX: e.clientX,
                           startClientY: e.clientY,
                           startValue: item.advanceWidth,
@@ -356,6 +359,7 @@ export const MetricsTypesettingStrip: React.FC<MetricsTypesettingStripProps> = (
                         dragSessionRef.current = {
                           kind: 'kern',
                           unicode: item.unicode,
+                          pointerId: e.pointerId,
                           prevChar: layouts[item.index - 1].char,
                           currChar: item.char,
                           startClientX: e.clientX,
@@ -400,6 +404,7 @@ export const MetricsTypesettingStrip: React.FC<MetricsTypesettingStripProps> = (
                     dragSessionRef.current = {
                       kind: 'vertAdvance',
                       unicode: item.unicode,
+                      pointerId: e.pointerId,
                       startClientX: e.clientX,
                       startClientY: e.clientY,
                       startValue: item.vertAdvance,

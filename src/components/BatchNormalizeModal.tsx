@@ -136,7 +136,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 </div>
                 <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
                   <div
-                    className="h-full bg-emerald-600 transition-[width] duration-150"
+                    className="h-full bg-[var(--fcs-selection-color)] transition-[width] duration-150"
                     style={{ width: `${Math.max(0, Math.min(100, batchProgress.percent))}%` }}
                   />
                 </div>

@@ -814,4 +814,111 @@ describe('Phase 2 customization schema, export/reset, shortcuts, and UI persiste
     });
     host.remove();
   });
+
+  it('includes brush stabilizer, show centroid, and radicals expand keys in portable settings export/import', () => {
+    localStorage.setItem(STORAGE_KEYS.BRUSH_STABILIZER.primary, '45');
+    localStorage.setItem(STORAGE_KEYS.SHOW_CENTROID.primary, 'true');
+    localStorage.setItem(STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED.primary, 'true');
+    localStorage.setItem(STORAGE_KEYS.RADICALS_PLACEMENT_EXPANDED.primary, 'false');
+    localStorage.setItem(STORAGE_KEYS.RADICALS_FILTERS_EXPANDED.primary, 'true');
+
+    const bundle = buildPreferencesExportBundle(DEFAULT_USER_PREFERENCES);
+    expect(bundle.localSettings?.[STORAGE_KEYS.BRUSH_STABILIZER.primary]).toBe('45');
+    expect(bundle.localSettings?.[STORAGE_KEYS.SHOW_CENTROID.primary]).toBe('true');
+    expect(bundle.localSettings?.[STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED.primary]).toBe('true');
+    expect(bundle.localSettings?.[STORAGE_KEYS.RADICALS_PLACEMENT_EXPANDED.primary]).toBe('false');
+    expect(bundle.localSettings?.[STORAGE_KEYS.RADICALS_FILTERS_EXPANDED.primary]).toBe('true');
+
+    localStorage.clear();
+    const parsed = parsePreferencesImportBundle(JSON.stringify(bundle));
+    applyPortableLocalSettings(parsed.localSettings);
+    expect(localStorage.getItem(STORAGE_KEYS.BRUSH_STABILIZER.primary)).toBe('45');
+    expect(localStorage.getItem(STORAGE_KEYS.SHOW_CENTROID.primary)).toBe('true');
+    expect(localStorage.getItem(STORAGE_KEYS.RADICALS_FILTERS_EXPANDED.primary)).toBe('true');
+  });
+
+  it('commits pending fontSizeDraft when PreferencesModal closes without pointerup and reverts preset shortcuts to active preset', () => {
+    localStorage.setItem(
+      STORAGE_KEYS.USER_PREFERENCES.primary,
+      JSON.stringify(
+        sanitizeUserPreferences({
+          uiFontSizePx: 16,
+          shortcutPreset: 'illustrator',
+          customShortcuts: {
+            tool_select: 'q', // overridden from illustrator 'v' (default is 's')
+            tool_hand: 'h', // matches illustrator preset
+          },
+        })
+      )
+    );
+
+    const onClose = vi.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <ModalProvider>
+            <PreferencesModal
+              isOpen={true}
+              onClose={onClose}
+              theme="light"
+              onChangeTheme={vi.fn()}
+              toolbarPosition="top"
+              onChangeToolbarPosition={vi.fn()}
+            />
+          </ModalProvider>
+        </UserPreferencesProvider>
+      );
+    });
+
+    // Move font size slider without pointerup, then click 閉じる
+    const slider = document.body.querySelector('input[aria-label="UI 基本文字サイズ"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(slider, '18');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const closeBtn = document.body.querySelector(
+      'button[aria-label="閉じる"]'
+    ) as HTMLButtonElement;
+    act(() => {
+      closeBtn.click();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const afterClosePrefs = JSON.parse(
+      localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES.primary) ?? '{}'
+    ) as { uiFontSizePx?: number };
+    expect(afterClosePrefs.uiFontSizePx).toBe(18);
+
+    // Switch to 操作・キー tab and verify preset-aware revert
+    const inputTab = Array.from(document.body.querySelectorAll('[role="tab"]')).find((t) =>
+      t.textContent?.includes('操作・キー')
+    ) as HTMLButtonElement;
+    act(() => {
+      inputTab.click();
+    });
+
+    // Only tool_select ('選択ツール') differs from illustrator preset, not tool_hand ('ハンドツール')
+    expect(document.body.querySelector('button[aria-label="選択ツールを既定値に戻す"]')).not.toBeNull();
+    expect(document.body.querySelector('button[aria-label="ハンドツール（パン）を既定値に戻す"]')).toBeNull();
+
+    const revertBtn = document.body.querySelector(
+      'button[aria-label="選択ツールを既定値に戻す"]'
+    ) as HTMLButtonElement;
+    act(() => {
+      revertBtn.click();
+    });
+    const afterRevertPrefs = JSON.parse(
+      localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES.primary) ?? '{}'
+    ) as { customShortcuts?: Record<string, string> };
+    // Reverted back to illustrator preset 'v', not default 's'
+    expect(afterRevertPrefs.customShortcuts?.tool_select).toBe('v');
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
 });

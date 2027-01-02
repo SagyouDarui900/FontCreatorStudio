@@ -70,17 +70,86 @@ export function shallowEqualSettingsRecord(
   return true;
 }
 
-export function computeAccentContrast(hexColor: string): string {
+function parseHexRgb(hexColor: string): [number, number, number] | null {
   const cleaned = hexColor.trim().replace(/^#/, '');
   const full = cleaned.length === 3
     ? cleaned.split('').map((c) => c + c).join('')
     : cleaned;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#ffffff';
-  const r = Number.parseInt(full.slice(0, 2), 16);
-  const g = Number.parseInt(full.slice(2, 4), 16);
-  const b = Number.parseInt(full.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  return [
+    Number.parseInt(full.slice(0, 2), 16),
+    Number.parseInt(full.slice(2, 4), 16),
+    Number.parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+function channelToLinear(channel: number): number {
+  const s = channel / 255;
+  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+  return (
+    0.2126 * channelToLinear(rgb[0]) +
+    0.7152 * channelToLinear(rgb[1]) +
+    0.0722 * channelToLinear(rgb[2])
+  );
+}
+
+function contrastRatio(l1: number, l2: number): number {
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function toHex(rgb: [number, number, number]): string {
+  return `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+}
+
+export function computeAccentContrast(hexColor: string): string {
+  const rgb = parseHexRgb(hexColor);
+  if (!rgb) return '#ffffff';
+  const luminance = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
   return luminance > 0.62 ? '#111827' : '#ffffff';
+}
+
+/**
+ * Adjusts a custom accent hex color only when needed so text/badges achieve
+ * readable WCAG contrast (>= 4.5:1) against light or dark UI surfaces.
+ */
+export function computeAccessibleAccentText(
+  hexColor: string,
+  surface: 'light' | 'dark',
+  minRatio = 4.5
+): string {
+  const rgb = parseHexRgb(hexColor);
+  if (!rgb) return surface === 'dark' ? '#34d399' : '#047857';
+
+  // Representative light (#f4f5f7) and dark (#1e2228) UI surfaces
+  const bgLum = surface === 'dark' ? 0.016 : 0.91;
+  if (contrastRatio(relativeLuminance(rgb), bgLum) >= minRatio) {
+    return toHex(rgb);
+  }
+
+  const target: [number, number, number] = surface === 'dark' ? [255, 255, 255] : [17, 24, 39];
+  let lo = 0;
+  let hi = 1;
+  let best = target;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    const candidate: [number, number, number] = [
+      rgb[0] + (target[0] - rgb[0]) * mid,
+      rgb[1] + (target[1] - rgb[1]) * mid,
+      rgb[2] + (target[2] - rgb[2]) * mid,
+    ];
+    if (contrastRatio(relativeLuminance(candidate), bgLum) >= minRatio) {
+      best = candidate;
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return toHex(best);
 }
 
 export const DEFAULT_OVERLAY_SETTINGS: GlyphOverlaySettings = {

@@ -175,9 +175,9 @@ export function useDakutenSynthesis({
     });
 
     const combinedBbox = getContoursBoundingBox(synthesized);
-    const lsb = Math.max(0, Math.round(combinedBbox.minX));
+    const lsb = Number.isFinite(combinedBbox.minX) ? Math.round(combinedBbox.minX) : 0;
     const baseAdvance = glyph?.advanceWidth || existingTarget?.advanceWidth || unitsPerEm;
-    const rightMargin = Math.max(0, Math.min(lsb, Math.round(unitsPerEm * 0.05)));
+    const rightMargin = Math.max(0, Math.min(Math.max(0, lsb), Math.round(unitsPerEm * 0.05)));
     const previewAdvance = Math.max(baseAdvance, Math.round(combinedBbox.maxX + rightMargin));
 
     const overflowsUpm =

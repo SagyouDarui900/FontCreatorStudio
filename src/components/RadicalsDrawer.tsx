@@ -104,6 +104,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     allGlyphs,
     baselineY,
     unitsPerEm,
+    dockSide,
   });
 
   const {
@@ -148,6 +149,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       )}
 
       <aside
+        aria-label="部首・フォントパーツ"
         style={{
           '--radicals-width': `${drawerWidth}px`,
           order: dockSide === 'right' ? 3 : undefined,
@@ -201,7 +203,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
 
         {/* Status Toast */}
         {statusNotice && (
-          <div className="bg-emerald-800 text-white text-[11px] font-bold py-1.5 px-3 text-center border-b border-emerald-700 anim-fade">
+          <div className={`${themeClasses.accentBtn} ${themeClasses.accentBorder} text-[11px] font-bold py-1.5 px-3 text-center border-b anim-fade`}>
             {statusNotice}
           </div>
         )}
@@ -244,6 +246,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           isLight={isLight}
+          themeClasses={themeClasses}
           gridDensity={gridDensity}
           selectedFontStyle={selectedFontStyle}
           setSelectedFontStyle={setSelectedFontStyle}

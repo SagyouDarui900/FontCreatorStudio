@@ -46,6 +46,7 @@ export function renderCoreModalContent(
     selectedUnicode,
     onSelectGlyph,
     theme,
+    resolvedTheme,
     themeClasses,
     changeTheme,
     showToast,
@@ -64,6 +65,7 @@ export function renderCoreModalContent(
     onApplySvgContours,
   } = hostProps;
 
+  const effectiveTheme = resolvedTheme ?? theme;
   const closeThis = () => closeModalById(modalId);
 
   switch (modalId) {
@@ -92,7 +94,7 @@ export function renderCoreModalContent(
             closeAllModals();
           }}
           commitHistory={commitHistory}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           onOpenMojikumiStudio={() => openModal('mojikumi')}
           persistedState={testPreviewPersisted}
@@ -107,7 +109,7 @@ export function renderCoreModalContent(
           onClose={closeThis}
           project={project}
           setProject={setProject}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           commitHistory={commitHistory}
           commitBatchHistory={commitBatchHistory}
@@ -126,7 +128,7 @@ export function renderCoreModalContent(
           onClearTraceTextOverride={onClearTraceTextOverride}
           activeChar={selectedChar}
           selectedUnicode={selectedUnicode}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
         />
       );
@@ -138,7 +140,7 @@ export function renderCoreModalContent(
           onClose={closeThis}
           onApplyContours={onApplySvgContours}
           selectedChar={selectedChar}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           unitsPerEm={project.metadata?.unitsPerEm || 1000}
         />
@@ -157,7 +159,7 @@ export function renderCoreModalContent(
           persistedState={batchNormalizePersisted}
           onPersistedStateChange={setBatchNormalizePersisted}
           onMetricsChanged={handleMetricsChanged}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
         />
       );
@@ -175,7 +177,7 @@ export function renderCoreModalContent(
             onSelectGlyph(unicode, char);
           }}
           onSelectIvsVariant={onSelectIvsVariant}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           commitHistory={commitHistory}
           commitBatchHistory={commitBatchHistory}
@@ -214,7 +216,7 @@ export function renderCoreModalContent(
           persistedState={glyphSynthesisPersisted}
           onPersistedStateChange={setGlyphSynthesisPersisted}
           onMetricsChanged={handleMetricsChanged}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           showToast={showToast}
         />
@@ -227,7 +229,7 @@ export function renderCoreModalContent(
           onClose={closeThis}
           project={project}
           setProject={setProject}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           onCommitHistory={commitHistory}
           onCommitAtomicBatch={commitAtomicBatch}
@@ -250,7 +252,7 @@ export function renderCoreModalContent(
           project={project}
           setProject={setProject}
           onUpdateProject={setProject}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           showToast={showToast}
           commitHistory={commitHistory}
@@ -278,7 +280,7 @@ export function renderCoreModalContent(
           selectedUnicode={selectedUnicode}
           activeIvsKey={activeIvsKey}
           initialTab={weightModalInitialTab}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           onCommitHistory={commitHistory}
           onCommitBatchHistory={commitBatchHistory}
@@ -308,7 +310,7 @@ export function renderCoreModalContent(
           activeIvsKey={activeIvsKey}
           overlaySettings={overlaySettings}
           onChangeOverlaySettings={setOverlaySettings}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           initialReferenceChar={compareTargetOverride?.char}
           initialReferenceUnicode={compareTargetOverride?.unicode}

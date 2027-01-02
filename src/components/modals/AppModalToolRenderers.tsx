@@ -48,6 +48,7 @@ export function renderToolModalContent(
     selectedUnicode,
     onSelectGlyph,
     theme,
+    resolvedTheme,
     themeClasses,
     isLight,
     changeTheme,
@@ -94,6 +95,7 @@ export function renderToolModalContent(
     onApplyInputDeviceProfile,
   } = hostProps;
 
+  const effectiveTheme = resolvedTheme ?? theme;
   const closeThis = () => closeModalById(modalId);
 
   switch (modalId) {
@@ -167,7 +169,7 @@ export function renderToolModalContent(
           activePenPreset={activePenPreset}
           onClearActivePenPreset={onClearActivePenPreset}
           onResetCanvasPrefs={onResetCanvasPrefs}
-          theme={theme}
+          theme={effectiveTheme}
         />
       );
 
@@ -176,7 +178,7 @@ export function renderToolModalContent(
         <ShortcutsHelpModal
           isOpen
           onClose={closeThis}
-          theme={theme}
+          theme={effectiveTheme}
         />
       );
 
@@ -189,7 +191,7 @@ export function renderToolModalContent(
           setProject={setProject}
           onProjectReplaced={onProjectReplaced}
           commitBatchHistory={commitBatchHistory}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
         />
       );
@@ -200,7 +202,7 @@ export function renderToolModalContent(
           isOpen
           onClose={closeThis}
           project={project}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           onRequestNewProject={onRequestNewProject}
           onOpenQualityModal={() => openModal('quality')}
@@ -245,7 +247,7 @@ export function renderToolModalContent(
           project={project}
           setProject={setProject}
           isLight={isLight}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           commitProjectHistory={commitProjectHistory}
           commitHistory={commitHistory}
@@ -267,7 +269,7 @@ export function renderToolModalContent(
           project={project}
           setProject={setProject}
           isLight={isLight}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           commitHistory={commitHistory}
           commitBatchHistory={commitBatchHistory}
@@ -287,7 +289,7 @@ export function renderToolModalContent(
           isOpen
           onClose={closeThis}
           isLight={isLight}
-          theme={theme}
+          theme={effectiveTheme}
           selectedUnicode={selectedUnicode}
           activeIvsKey={activeIvsKey}
           onSelectGlyph={(u) => onSelectGlyph(u)}
@@ -305,7 +307,7 @@ export function renderToolModalContent(
           onClose={closeThis}
           project={project}
           setProject={setProject}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           exportScaleFactor={exportSettings.exportScaleFactor}
           metricsStaleNotice={metricsStaleNotice}
@@ -323,7 +325,7 @@ export function renderToolModalContent(
           isOpen
           onClose={closeThis}
           project={project}
-          theme={theme}
+          theme={effectiveTheme}
           onSelectGlyph={(u) => onSelectGlyph(u)}
           onShowToast={showToast}
           onOpenQualityModal={() => openModal('quality')}
@@ -345,7 +347,7 @@ export function renderToolModalContent(
           onSelectIvsVariant={onSelectIvsVariant}
           onSelectGlyph={(u) => onSelectGlyph(u)}
           onShowToast={showToast}
-          theme={theme}
+          theme={effectiveTheme}
           commitAtomicBatch={commitAtomicBatch}
           onCompareWithBase={(baseUnicode, ivsKey) => {
             const baseGlyph = project.glyphs?.[baseUnicode];
@@ -376,7 +378,7 @@ export function renderToolModalContent(
           selectedUnicode={selectedUnicode}
           onInsertToCurrentGlyph={onInsertRadical}
           onBatchInsertToGlyphs={onBatchInsertRadical}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           brushSettings={{
             brushStyle,
@@ -429,6 +431,7 @@ export function renderToolModalContent(
           isOpen
           onClose={closeThis}
           theme={theme}
+          resolvedTheme={resolvedTheme}
           isLight={isLight}
           themeClasses={themeClasses}
           onChangeTheme={changeTheme}
@@ -450,7 +453,7 @@ export function renderToolModalContent(
           project={project}
           setProject={setProject}
           commitAtomicBatch={commitAtomicBatch}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
         />
       );
@@ -462,7 +465,7 @@ export function renderToolModalContent(
           onClose={closeThis}
           project={project}
           setProject={setProject}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           commitHistory={commitHistory}
           commitAtomicBatch={commitAtomicBatch}
@@ -483,7 +486,7 @@ export function renderToolModalContent(
           onClose={closeThis}
           project={project}
           setProject={setProject}
-          theme={theme}
+          theme={effectiveTheme}
           onShowToast={showToast}
           commitAtomicBatch={commitAtomicBatch}
           commitProjectHistory={commitProjectHistory}

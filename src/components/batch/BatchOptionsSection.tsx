@@ -202,7 +202,7 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
                 type="checkbox"
                 checked={includePixelGlyphs}
                 onChange={(e) => setIncludePixelGlyphs(e.target.checked)}
-                className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
               />
             </label>
           )}

@@ -137,7 +137,11 @@ export function executeApplyToCurrentGlyph({
     return;
   }
   const updated = applyGridFittingToGlyph(currentGlyph, selectedPpem, upm, config, metadata);
-  commitHistory?.(selectedUnicode);
+  if (commitAtomicBatch) {
+    commitAtomicBatch([selectedUnicode], undefined, { label: 'grid-fitting-single' });
+  } else {
+    commitHistory?.(selectedUnicode);
+  }
   setProject((prev) => ({
     ...prev,
     glyphs: {

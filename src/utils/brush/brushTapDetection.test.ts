@@ -11,10 +11,12 @@ import {
   computeMouseSpeedPressure,
   blendStrokePressure,
   getBrushEventTimeStamp,
+  isRawNonStylusPressure,
 } from './brushPressure';
 import {
   calculateEffectiveSmoothing,
   effectiveSmoothingForPreset,
+  getBrushContourPoints,
   getDecimatedPointsForLivePreview,
   MAX_LIVE_PREVIEW_POINTS,
 } from './brushOutlinePreview';
@@ -268,5 +270,33 @@ describe('brushOutlinePreview', () => {
     expect(decimated.length).toBe(161); // every other point plus the last
     expect(decimated[0]).toEqual({ x: 0, y: 0 });
     expect(decimated[decimated.length - 1]).toEqual({ x: 319, y: 319 });
+  });
+
+  it('getBrushContourPoints preserves sharp corners and pressure inflections above MAX_LIVE_PREVIEW_POINTS', () => {
+    // 325-point L-corner with a sharp 90-degree bend at index 163 and a pressure peak at index 80
+    const pts: StrokePoint[] = [];
+    for (let i = 0; i <= 162; i++) {
+      pts.push({ x: 100 + i * 2, y: 200, pressure: i === 80 ? 0.95 : 0.4 });
+    }
+    const cornerPt: StrokePoint = { x: 424, y: 200, pressure: 0.4 };
+    pts.push(cornerPt);
+    for (let i = 1; i <= 162; i++) {
+      pts.push({ x: 424, y: 200 + i * 2, pressure: 0.4 });
+    }
+    const sampled = getBrushContourPoints(pts);
+    expect(sampled.length).toBe(MAX_LIVE_PREVIEW_POINTS);
+    expect(sampled[0]).toEqual(pts[0]);
+    expect(sampled[sampled.length - 1]).toEqual(pts[pts.length - 1]);
+    // Both the sharp 90-degree bend and the sharp pressure spike are retained
+    expect(sampled.some((p) => p.x === 424 && p.y === 200)).toBe(true);
+    expect(sampled.some((p) => p.pressure === 0.95)).toBe(true);
+  });
+
+  it('isRawNonStylusPressure rejects constant default/saturated 0.5 and 1.0 on mouse', () => {
+    expect(isRawNonStylusPressure('mouse', 0.5)).toBe(false);
+    expect(isRawNonStylusPressure('mouse', 1.0)).toBe(false);
+    expect(isRawNonStylusPressure('mouse', 0)).toBe(false);
+    expect(isRawNonStylusPressure('touch', 0.7)).toBe(false);
+    expect(isRawNonStylusPressure('mouse', 0.72)).toBe(true);
   });
 });

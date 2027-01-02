@@ -2,9 +2,13 @@ import React, { createContext, useContext, useEffect, useRef } from 'react';
 
 interface ModalFrameContextValue {
   isTop: boolean;
+  hasFrameTrap: boolean;
 }
 
-const ModalFrameContext = createContext<ModalFrameContextValue>({ isTop: true });
+const ModalFrameContext = createContext<ModalFrameContextValue>({
+  isTop: true,
+  hasFrameTrap: false,
+});
 
 /**
  * Returns whether the calling component sits inside the topmost modal stack frame.
@@ -13,6 +17,14 @@ const ModalFrameContext = createContext<ModalFrameContextValue>({ isTop: true })
  */
 export function useIsTopModal(): boolean {
   return useContext(ModalFrameContext).isTop;
+}
+
+/**
+ * Returns whether a ModalStackFrame wrapper already manages focus trapping and
+ * Escape dismissal for this subtree.
+ */
+export function useIsInsideModalStackFrame(): boolean {
+  return useContext(ModalFrameContext).hasFrameTrap;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -207,7 +219,7 @@ export const ModalStackFrame: React.FC<ModalStackFrameProps> = ({
   }, [isTop]);
 
   return (
-    <ModalFrameContext.Provider value={{ isTop }}>
+    <ModalFrameContext.Provider value={{ isTop, hasFrameTrap: true }}>
       <div
         ref={frameRef}
         data-modal-stack-index={stackIndex}

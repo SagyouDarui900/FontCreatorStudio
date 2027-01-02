@@ -146,13 +146,13 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
                 type="checkbox"
                 checked={dakuOverwrite}
                 onChange={(e) => onChangeDakuOverwrite(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
+                className="w-4 h-4 rounded text-[var(--fcs-selection-color)] accent-[var(--fcs-selection-color)] focus:ring-[var(--fcs-selection-color)]"
               />
             </label>
             {onChangeDakuLinkComponentRef && (
               <label className="flex items-center justify-between gap-2 text-xs cursor-pointer pt-1">
                 <span className={`flex items-center gap-1.5 min-w-0 ${themeClasses.textMuted}`}>
-                  <Link2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                  <Link2 className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
                   <span className="truncate">
                     リンクとして配置（独立「゛・゜」編集時に追従更新）
                   </span>
@@ -161,7 +161,7 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
                   type="checkbox"
                   checked={dakuLinkComponentRef}
                   onChange={(e) => onChangeDakuLinkComponentRef(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500 shrink-0"
+                  className="w-4 h-4 rounded text-[var(--fcs-selection-color)] accent-[var(--fcs-selection-color)] focus:ring-[var(--fcs-selection-color)] shrink-0"
                 />
               </label>
             )}

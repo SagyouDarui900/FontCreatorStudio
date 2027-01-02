@@ -4,6 +4,7 @@ import { BookSpreadView } from './BookSpreadView';
 import { MagazineLayoutView } from './MagazineLayoutView';
 import { ManuscriptView } from './ManuscriptView';
 import { PoetryTanzakuView } from './PoetryTanzakuView';
+import type { ThemeClasses } from '../../utils/theme';
 import type { EditorialLayoutMode } from './types';
 import type { useMojikumiStudioState } from './useMojikumiStudioState';
 
@@ -11,11 +12,13 @@ type MojikumiStudioState = ReturnType<typeof useMojikumiStudioState>;
 
 export interface MojikumiPreviewViewportProps {
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   state: MojikumiStudioState;
 }
 
 export const MojikumiPreviewViewport: React.FC<MojikumiPreviewViewportProps> = ({
   isLight,
+  themeClasses,
   state,
 }) => {
   const missingHighlightSet =
@@ -58,7 +61,7 @@ export const MojikumiPreviewViewport: React.FC<MojikumiPreviewViewportProps> = (
         </div>
         <div className="flex items-center flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
           {state.fontSource === 'custom' && (
-            <span className="text-emerald-700 dark:text-emerald-400">
+            <span className={themeClasses?.accentText || 'text-[var(--fcs-selection-color)]'}>
               制作中 {state.drawnGlyphsCount}字{state.drawnGlyphsCount === 0 ? ' (明朝補完)' : ''}
             </span>
           )}
@@ -162,6 +165,7 @@ export const MojikumiPreviewViewport: React.FC<MojikumiPreviewViewportProps> = (
             useVert={state.isVertical && state.useVert}
             missingHighlightSet={missingHighlightSet}
             isLight={isLight}
+            themeClasses={themeClasses}
             fontFamily={state.effectiveFontFamily}
             zoom={state.zoom}
             pageResetKey={pageResetKey}

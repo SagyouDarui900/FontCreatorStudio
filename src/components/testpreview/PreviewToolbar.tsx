@@ -54,28 +54,24 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
     isFullscreen,
     setIsFullscreen,
     isLight,
+    themeClasses,
     handleBatchCenterAll,
   } = state;
+
+  const toolbarBtnInactiveCls = `bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text)] hover:bg-[var(--fcs-surface-hover)]`;
+  const toolbarBtnActiveCls = `${themeClasses.accentBtn} border-transparent`;
 
   return (
     <>
       {/* Header Bar */}
-      <div
-        className={`px-3 sm:px-4 py-2 sm:py-2.5 border-b flex items-center justify-between shrink-0 gap-2 ${
-          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
-        }`}
-      >
+      <div className="px-3 sm:px-4 py-2 sm:py-2.5 border-b flex items-center justify-between shrink-0 gap-2 bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]">
         <div className="flex items-center space-x-2 min-w-0">
-          <Type className="w-5 h-5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-          <h2 className={`font-bold text-sm sm:text-base truncate ${isLight ? 'text-emerald-950' : 'text-emerald-200'}`}>
+          <Type className={`w-5 h-5 shrink-0 ${themeClasses.accentText}`} />
+          <h2 className="font-bold text-sm sm:text-base truncate text-[var(--fcs-text)]">
             <span className="sm:hidden">組版テスト</span>
             <span className="hidden sm:inline">組版テスト・試し打ちシミュレーター</span>
           </h2>
-          <span
-            className={`hidden md:inline-flex text-[11px] px-2 py-0.5 rounded-full font-mono shrink-0 ${
-              isLight ? 'bg-emerald-100 text-emerald-800' : 'bg-emerald-950 text-emerald-300'
-            }`}
-          >
+          <span className={`hidden md:inline-flex text-[11px] px-2 py-0.5 rounded-full border font-mono shrink-0 ${themeClasses.accentBadge}`}>
             {Object.keys(project.glyphs || {}).length} グリフ
           </span>
         </div>
@@ -106,6 +102,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
             autoBalanceMargins={autoBalanceMargins}
             isPixelProject={isPixelProject}
             isLight={isLight}
+            themeClasses={themeClasses}
             onShowToast={onShowToast}
           />
 
@@ -117,14 +114,10 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                 onClose();
                 onOpenMojikumiStudio();
               }}
-              className={`h-7 px-2.5 rounded-md text-xs font-semibold border transition-colors flex items-center space-x-1.5 cursor-pointer ${
-                isLight
-                  ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-950 border-emerald-300'
-                  : 'bg-emerald-900/80 hover:bg-emerald-800 text-emerald-200 border-emerald-700'
-              }`}
+              className={`h-7 px-2.5 rounded-md text-xs font-semibold border transition-colors flex items-center space-x-1.5 cursor-pointer hover:opacity-90 ${themeClasses.accentBadge}`}
               title="ベタ組み・ツメ組み・アケ組み比較やJISアキ量・禁則スタジオを開く"
             >
-              <Type className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <Type className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
               <span className="max-sm:hidden">文字組みスタジオ (ベタ/ツメ/アケ)</span>
               <span className="hidden max-sm:inline">文字組み</span>
             </button>
@@ -135,26 +128,16 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
             type="button"
             onClick={() => setShowHintBanner(!showHintBanner)}
             className={`h-7 px-2 sm:px-2.5 rounded-md text-xs font-medium border transition-colors flex items-center justify-center gap-1 cursor-pointer ${
-              showHintBanner
-                ? isLight
-                  ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
-                  : 'bg-emerald-950 border-emerald-700 text-emerald-300'
-                : isLight
-                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
+              showHintBanner ? themeClasses.accentBadge : toolbarBtnInactiveCls
             }`}
             title="配置・余白設定のヒントを表示/非表示"
           >
-            <Info className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <Info className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
             <span className="hidden sm:inline">ヒント</span>
           </button>
 
           {/* Desktop Layout switch: Split vs Top */}
-          <div
-            className={`hidden md:flex items-center h-7 p-0.5 rounded-md border ${
-              isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
-            }`}
-          >
+          <div className="hidden md:flex items-center h-7 p-0.5 rounded-md border bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]">
             <button
               type="button"
               onClick={() => {
@@ -163,12 +146,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               }}
               className={`h-6 px-2 rounded text-xs font-semibold flex items-center space-x-1 transition-colors cursor-pointer ${
                 layoutMode === 'split'
-                  ? isLight
-                    ? 'bg-emerald-800 text-white'
-                    : 'bg-emerald-500 text-stone-950'
-                  : isLight
-                  ? 'text-stone-600 hover:text-stone-900'
-                  : 'text-emerald-400 hover:text-emerald-200'
+                  ? themeClasses.activeTool
+                  : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
               }`}
               title="左右分割モード: 左に設定、右に縦フルハイトの広大な文字プレビュー用紙を表示"
             >
@@ -180,12 +159,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               onClick={() => setLayoutMode('top')}
               className={`h-6 px-2 rounded text-xs font-semibold flex items-center space-x-1 transition-colors cursor-pointer ${
                 layoutMode === 'top'
-                  ? isLight
-                    ? 'bg-emerald-800 text-white'
-                    : 'bg-emerald-500 text-stone-950'
-                  : isLight
-                  ? 'text-stone-600 hover:text-stone-900'
-                  : 'text-emerald-400 hover:text-emerald-200'
+                  ? themeClasses.activeTool
+                  : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
               }`}
               title="上下配置モード: 上にツールバー、下にプレビュー用紙を表示"
             >
@@ -200,11 +175,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               type="button"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               className={`hidden md:flex h-7 px-2.5 rounded-md border text-xs font-semibold items-center space-x-1 transition-colors cursor-pointer ${
-                !isSidebarOpen
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : isLight
-                  ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
+                !isSidebarOpen ? toolbarBtnActiveCls : toolbarBtnInactiveCls
               }`}
               title={isSidebarOpen ? '設定パネルを隠して文字プレビューを全幅表示' : '設定パネルを表示'}
             >
@@ -225,11 +196,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               type="button"
               onClick={() => setIsTopControlsCollapsed(!isTopControlsCollapsed)}
               className={`hidden md:flex h-7 px-2.5 rounded-md border text-xs font-semibold items-center space-x-1 transition-colors cursor-pointer ${
-                isTopControlsCollapsed
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : isLight
-                  ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
+                isTopControlsCollapsed ? toolbarBtnActiveCls : toolbarBtnInactiveCls
               }`}
               title={isTopControlsCollapsed ? '上部設定バーを展開' : '上部バーを最小化'}
             >
@@ -252,11 +219,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
             type="button"
             onClick={() => setIsSideAdjusterOpen(!isSideAdjusterOpen)}
             className={`hidden md:flex h-7 px-2.5 rounded-md border text-xs font-semibold items-center space-x-1 transition-colors cursor-pointer ${
-              isSideAdjusterOpen
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : isLight
-                ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
-                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
+              isSideAdjusterOpen ? toolbarBtnActiveCls : toolbarBtnInactiveCls
             }`}
             title={isSideAdjusterOpen ? '文字微調整パネルを閉じる' : '文字微調整パネルを表示'}
           >
@@ -269,11 +232,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
             type="button"
             onClick={() => setIsFullscreen(!isFullscreen)}
             className={`h-7 px-2 sm:px-2.5 rounded-md border text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-              isFullscreen
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : isLight
-                ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50 hover:text-emerald-900'
-                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
+              isFullscreen ? toolbarBtnActiveCls : toolbarBtnInactiveCls
             }`}
             title={isFullscreen ? '通常表示に戻す (F / Esc)' : '全画面表示モードに切り替え (F)'}
           >
@@ -293,7 +252,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-7 w-7 rounded-md hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)] text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors inline-flex items-center justify-center cursor-pointer"
+            className={`h-7 w-7 rounded-md text-[var(--fcs-text-muted)] transition-colors inline-flex items-center justify-center cursor-pointer ${themeClasses.activeToolHover}`}
             title="閉じる (Esc)"
           >
             <X className="w-5 h-5" />
@@ -303,15 +262,9 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
 
       {/* Informational Guidance Banner */}
       {showHintBanner && (
-        <div
-          className={`px-3.5 py-2 text-[11px] border-b flex items-center justify-between shrink-0 ${
-            isLight
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-              : 'bg-emerald-950/60 border-emerald-900 text-emerald-200'
-          }`}
-        >
+        <div className={`px-3.5 py-2 text-[11px] border-b flex items-center justify-between shrink-0 ${themeClasses.accentBadge}`}>
           <div className="flex items-start space-x-2 min-w-0 pr-2">
-            <Info className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
+            <Info className={`w-4 h-4 shrink-0 mt-0.5 ${themeClasses.accentText}`} />
             <span className="leading-relaxed break-words">
               <strong>【配置・余白設定のヒント】</strong> ガイド枠に合わせて書いた文字は、<strong>『配置: ガイド描画位置優先』</strong>で手書きした通りの自然な軸・字間になります。文字の偏りを整えたい場合のみ<strong>『左右センタリング補正』</strong>をご利用ください。（※小文字・句読点・括弧はレイアウト崩れを防ぐためセンタリング補正から自動除外されます）
             </span>
@@ -319,7 +272,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
           <button
             type="button"
             onClick={() => setShowHintBanner(false)}
-            className="p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer"
+            className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
             title="バナーを閉じる"
           >
             <X className="w-3.5 h-3.5" />

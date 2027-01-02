@@ -200,6 +200,15 @@ describe('ExportModal validation is memoized (L1)', () => {
       });
       expect(h.container.textContent).toContain("url('./fonts/TestFont-Regular.woff2')");
       expect(h.container.textContent).toContain('ZIP同梱フォールバック形式');
+      expect(h.container.textContent).toContain('TTF/WOFF2 曲線変換精度');
+
+      act(() => {
+        findBtn('.otf').click();
+      });
+      expect(h.container.textContent).toContain('TTF/WOFF2 曲線変換精度');
+      expect(
+        h.container.querySelector('.bg-emerald-600, input[type="checkbox"].accent-emerald-600')
+      ).toBeNull();
 
       act(() => {
         findBtn('かな・英数').click();

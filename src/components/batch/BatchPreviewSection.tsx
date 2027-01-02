@@ -149,7 +149,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             </span>
           )}
           {previewIvsKey && (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${themeClasses.accentBadge}`}>
               IVS異体字
             </span>
           )}
@@ -271,17 +271,17 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
           {/* After */}
           <div className="flex flex-col items-center">
             <span className={`text-[10px] font-bold mb-1 ${themeClasses.accentText}`}>【調整後】</span>
-            <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-emerald-50/30' : 'bg-emerald-950/20'} ${themeClasses.border}`}>
+            <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
               <svg viewBox={getSafeGlyphViewBox(afterViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
                 {scaleMode === 'fitBox' && (
-                  <rect x={targetFrameX} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
+                  <rect x={targetFrameX} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke={themeClasses.accentHex} strokeWidth={upm * 0.004} strokeDasharray="6 6" />
                 )}
                 {normLsb !== undefined && (
                   <line x1={normLsb} y1="0" x2={normLsb} y2={upm} stroke="#06b6d4" strokeWidth={upm * 0.004} strokeDasharray="4 4" opacity={0.75} />
                 )}
                 <line x1={effectiveNormAdv} y1="0" x2={effectiveNormAdv} y2={upm} stroke="#f59e0b" strokeWidth={upm * 0.004} strokeDasharray="6 6" opacity={0.55} />
                 <line x1="0" y1={baselineY} x2={upm} y2={baselineY} stroke="#ef4444" strokeWidth={upm * 0.004} strokeDasharray="8 8" opacity={0.4} />
-                {normSvg && <path d={normSvg} fill="#059669" opacity="0.95" fillRule="nonzero" />}
+                {normSvg && <path d={normSvg} fill={themeClasses.accentHex} opacity="0.95" fillRule="nonzero" />}
               </svg>
             </div>
             <span className={`text-[10px] font-mono font-bold mt-1 ${themeClasses.accentText}`}>
@@ -307,7 +307,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             <line x1={half} y1="0" x2={half} y2={upm} stroke="#38bdf8" strokeWidth={upm * 0.003} strokeDasharray="6 6" opacity={0.4} />
             <line x1="0" y1={half} x2={upm} y2={half} stroke="#38bdf8" strokeWidth={upm * 0.003} strokeDasharray="6 6" opacity={0.4} />
 
-            {/* Target frame box (Dashed Emerald in fitBox mode) */}
+            {/* Target frame box */}
             {scaleMode === 'fitBox' && (
               <rect
                 x={targetFrameX}
@@ -315,7 +315,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
                 width={targetWidth}
                 height={targetHeight}
                 fill="none"
-                stroke="#10b981"
+                stroke={themeClasses.accentHex}
                 strokeWidth={upm * 0.004}
                 strokeDasharray="6 6"
               />
@@ -326,9 +326,9 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
               <path d={origSvg} fill="#f87171" opacity="0.35" fillRule="nonzero" />
             )}
 
-            {/* Normalized Shape (Crisp Emerald) */}
+            {/* Normalized Shape */}
             {normSvg && (
-              <path d={normSvg} fill="#059669" opacity="0.92" fillRule="nonzero" />
+              <path d={normSvg} fill={themeClasses.accentHex} opacity="0.92" fillRule="nonzero" />
             )}
           </svg>
 
@@ -339,10 +339,10 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
                 ■ 元形状
               </span>
             )}
-            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30">
+            <span className={`px-1.5 py-0.5 rounded font-bold border ${themeClasses.accentBadge}`}>
               ■ 調整後
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium border border-emerald-500/20">
+            <span className={`px-1.5 py-0.5 rounded font-medium border ${themeClasses.subtoolbarBg} ${themeClasses.accentText} ${themeClasses.accentBorder}`}>
               {scaleMode === 'scalePercentage'
                 ? `変倍 ${scalePercentX}%×${scalePercentY}%`
                 : `□ 目標枠 (${targetWidth}px)`}

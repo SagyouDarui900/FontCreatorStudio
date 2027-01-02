@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FontProject } from '../../../types';
 import { DakutenStyle, HandakutenStyle } from '../../../utils/dakutenHelper';
 import {
@@ -77,17 +77,41 @@ export function useMissingRelatedWizard({
     [project.glyphs]
   );
 
-  // Sync default selection whenever the scanned candidate set changes while open
-  const missingCandidateSignature = useMemo(
-    () => missingScan.candidates.map((c) => c.id).join('|'),
+  // Sync default selection on open, and preserve manual unchecks when candidates change while open
+  const missingCandidateIds = useMemo(
+    () => missingScan.candidates.map((c) => c.id),
     [missingScan.candidates]
   );
+  const missingCandidateSignature = useMemo(
+    () => missingCandidateIds.join('|'),
+    [missingCandidateIds]
+  );
+  const wasMissingWizardOpenRef = useRef<boolean>(false);
+  const prevMissingCandidateIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!isOpen) return;
-    setSelectedMissingIds(
-      new Set(missingCandidateSignature ? missingCandidateSignature.split('|') : [])
-    );
-  }, [isOpen, missingCandidateSignature]);
+    if (!isOpen) {
+      wasMissingWizardOpenRef.current = false;
+      prevMissingCandidateIdsRef.current = new Set();
+      return;
+    }
+    const currentIds = new Set(missingCandidateIds);
+    if (!wasMissingWizardOpenRef.current) {
+      setSelectedMissingIds(new Set(currentIds));
+    } else {
+      const prevKnown = prevMissingCandidateIdsRef.current;
+      setSelectedMissingIds((prevSelected) => {
+        const nextSelected = new Set<string>();
+        for (const id of currentIds) {
+          if (prevSelected.has(id) || !prevKnown.has(id)) {
+            nextSelected.add(id);
+          }
+        }
+        return nextSelected;
+      });
+    }
+    wasMissingWizardOpenRef.current = true;
+    prevMissingCandidateIdsRef.current = currentIds;
+  }, [isOpen, missingCandidateSignature, missingCandidateIds]);
 
   const filteredMissingCandidates = useMemo(() => {
     return missingScan.candidates.filter((cand) => {

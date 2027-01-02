@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Palette, ChevronDown, X } from 'lucide-react';
-import { ThemeMode, getThemePreset, getThemeClasses } from '../../utils/theme';
+import { ThemeMode, ResolvedThemeMode, getThemePreset, getThemeClasses } from '../../utils/theme';
 import { useExternalModalPresence } from '../../contexts/ModalContext';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 import { ThemePresetList } from './ThemePresetList';
@@ -9,6 +9,7 @@ import { useViewportWidth } from '../../utils/viewportLayout';
 
 interface ThemeMenuDropdownProps {
   theme: ThemeMode;
+  resolvedTheme?: ResolvedThemeMode;
   isLight: boolean;
   cardBgClass: string;
   isOpen: boolean;
@@ -24,6 +25,7 @@ interface ThemeMenuDropdownProps {
 
 export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
   theme,
+  resolvedTheme,
   isLight: _isLight,
   cardBgClass,
   isOpen,
@@ -36,7 +38,8 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
   menuRef,
   panelRef,
 }) => {
-  const themeClasses = getThemeClasses(theme);
+  const effectiveTheme = resolvedTheme ?? theme;
+  const themeClasses = getThemeClasses(effectiveTheme);
   const viewportWidth = useViewportWidth();
   const localPanelRef = useRef<HTMLDivElement | null>(null);
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);

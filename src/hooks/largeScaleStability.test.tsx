@@ -63,6 +63,7 @@ function makeLargeProject(glyphCount: number, nodesPerContour = 14): FontProject
 describe('Large-scale stability: storage & Undo/Redo optimizations', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -126,6 +127,48 @@ describe('Large-scale stability: storage & Undo/Redo optimizations', () => {
 
     expect(saveIdbSpy).toHaveBeenCalledTimes(1);
     expect(setItemSpy).not.toHaveBeenCalledWith(LOCAL_STORAGE_KEY, expect.any(String));
+    expect(toasts.filter((m) => m.includes('プロジェクトが大容量のため'))).toHaveLength(1);
+
+    // Advance well past the 120s error throttle and edit again: info toast must NOT repeat
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(130_000);
+      api.setProject((prev) => ({
+        ...prev,
+        updatedAt: 7000,
+        glyphs: {
+          ...prev.glyphs,
+          [0x4e00]: {
+            ...prev.glyphs[0x4e00],
+            lsb: 92,
+          },
+        },
+      }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2200);
+    });
+    expect(saveIdbSpy).toHaveBeenCalledTimes(2);
+    expect(toasts.filter((m) => m.includes('プロジェクトが大容量のため'))).toHaveLength(1);
+
+    // Even if IndexedDB subsequently fails right after the info toast, the error toast is NOT suppressed
+    saveIdbSpy.mockResolvedValueOnce(false);
+    await act(async () => {
+      api.setProject((prev) => ({
+        ...prev,
+        updatedAt: 8000,
+        glyphs: {
+          ...prev.glyphs,
+          [0x4e00]: {
+            ...prev.glyphs[0x4e00],
+            lsb: 96,
+          },
+        },
+      }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2200);
+    });
+    expect(toasts.some((m) => m.includes('IndexedDBへの保存が確認できていません'))).toBe(true);
 
     // Also verify pagehide / beforeunload does not serialize into localStorage when oversized
     await act(async () => {
@@ -138,6 +181,63 @@ describe('Large-scale stability: storage & Undo/Redo optimizations', () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  it('does not re-emit oversized info toast after remounting in the same browser session', async () => {
+    const largeProj = makeLargeProject(3000, 14);
+    vi.spyOn(storageManager, 'loadProjectFromIndexedDB').mockResolvedValue({
+      status: 'ok',
+      project: largeProj,
+      updatedAt: largeProj.updatedAt,
+    });
+    vi.spyOn(storageManager, 'saveProjectToIndexedDB').mockResolvedValue(true);
+
+    vi.useFakeTimers();
+    const mountAndEdit = async () => {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      let api!: ReturnType<typeof useProjectStorage>;
+      const toasts: string[] = [];
+      function Harness() {
+        api = useProjectStorage({
+          onShowToast: (msg) => toasts.push(msg),
+        });
+        return null;
+      }
+      await act(async () => {
+        root.render(<Harness />);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        api.setProject((prev) => ({
+          ...prev,
+          updatedAt: (prev.updatedAt || 0) + 1000,
+          glyphs: {
+            ...prev.glyphs,
+            [0x4e00]: {
+              ...prev.glyphs[0x4e00],
+              lsb: 77,
+            },
+          },
+        }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2200);
+      });
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      return toasts;
+    };
+
+    const firstSessionToasts = await mountAndEdit();
+    const reloadedSessionToasts = await mountAndEdit();
+
+    expect(firstSessionToasts.filter((m) => m.includes('プロジェクトが大容量のため'))).toHaveLength(1);
+    expect(reloadedSessionToasts.filter((m) => m.includes('プロジェクトが大容量のため'))).toHaveLength(0);
   });
 
   it('memoizes glyph byte size estimates in WeakMap and restores atomic batch + config snapshots cleanly', () => {

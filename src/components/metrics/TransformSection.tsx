@@ -112,7 +112,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
                   <button
                     key={deg}
                     type="button"
-                    disabled={contours.length === 0}
+                    disabled={contours.length === 0 || isGlyphLocked}
                     onClick={() => onSlant(deg)}
                     className={`min-h-[34px] py-1 rounded-md text-xs font-mono font-bold border transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                   >
@@ -126,7 +126,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={contours.length === 0}
+                disabled={contours.length === 0 || isGlyphLocked}
                 onClick={onFlipH}
                 className={`min-h-[42px] px-3 py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
               >
@@ -136,7 +136,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
 
               <button
                 type="button"
-                disabled={contours.length === 0}
+                disabled={contours.length === 0 || isGlyphLocked}
                 onClick={onFlipV}
                 className={`min-h-[42px] px-3 py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
               >
@@ -146,7 +146,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
 
               <button
                 type="button"
-                disabled={contours.length === 0}
+                disabled={contours.length === 0 || isGlyphLocked}
                 onClick={() => onScale(1.1)}
                 className={`min-h-[42px] px-3 py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
               >
@@ -156,7 +156,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
 
               <button
                 type="button"
-                disabled={contours.length === 0}
+                disabled={contours.length === 0 || isGlyphLocked}
                 onClick={() => onScale(0.9)}
                 className={`min-h-[42px] px-3 py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
               >
@@ -166,7 +166,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
 
               <button
                 type="button"
-                disabled={contours.length === 0}
+                disabled={contours.length === 0 || isGlyphLocked}
                 onClick={() => onAspectScale(0.85, 1.0)}
                 className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 title="横幅をスリム化して縦長の長体に変換 (X:85%)"
@@ -176,7 +176,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
 
               <button
                 type="button"
-                disabled={contours.length === 0}
+                disabled={contours.length === 0 || isGlyphLocked}
                 onClick={() => onAspectScale(1.15, 0.85)}
                 className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                 title="縦幅を抑えて横広の扁平に変換 (X:115%, Y:85%)"
@@ -189,7 +189,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
             <button
               type="button"
               onClick={onSmoothAndFix}
-              disabled={contours.length === 0}
+              disabled={contours.length === 0 || isGlyphLocked}
               className={`w-full min-h-[42px] py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
               title="変形・拡大縮小時に生じたガタツキやベジェ曲線の折れ曲がり歪みを自動補正"
             >
@@ -218,16 +218,17 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
                     min={4}
                     max={100}
                     step={2}
+                    disabled={isGlyphLocked}
                     value={cornerRoundRadius}
                     onChange={(e) => setCornerRoundRadius(Number(e.target.value))}
-                    className="flex-1 accent-emerald-700 h-2 touch-pan-x cursor-pointer"
+                    className="flex-1 accent-[var(--fcs-selection-color)] disabled:opacity-45 h-2 touch-pan-x cursor-pointer"
                     aria-label="角丸めの半径"
                   />
                   <span className="text-[10px] opacity-60">100</span>
                 </div>
                 <button
                   type="button"
-                  disabled={contours.length === 0}
+                  disabled={contours.length === 0 || isGlyphLocked}
                   onClick={onRoundCorners}
                   className={`w-full min-h-[38px] py-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                   title={
@@ -248,7 +249,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
 
             <button
               type="button"
-              disabled={contours.length === 0}
+              disabled={contours.length === 0 || isGlyphLocked}
               onClick={onFitToEmBox}
               className={`w-full min-h-[42px] py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
               title={`はみ出た文字や大きすぎる文字を、キャンバスの字面枠（漢字85%/仮名78%）にぴったり収まるよう自動縮小・中央配置します（現在: ${fitRatioPercent}%）`}
@@ -259,7 +260,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
 
             <button
               type="button"
-              disabled={contours.length === 0}
+              disabled={contours.length === 0 || isGlyphLocked}
               onClick={onCenter}
               className={`w-full min-h-[42px] py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
             >
@@ -270,7 +271,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
             {/* Small Kana Helper */}
             <button
               type="button"
-              disabled={contours.length === 0}
+              disabled={contours.length === 0 || isGlyphLocked}
               onClick={onConvertToSmallKana}
               className={`w-full min-h-[42px] py-2 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
               title="通常の文字を小文字用（ぁ, ッ等）の位置とサイズに自動縮小"
@@ -306,9 +307,10 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
                 min={20}
                 max={140}
                 step={5}
+                disabled={isGlyphLocked}
                 value={Number.isFinite(strokeOutlineWidth) ? strokeOutlineWidth : 60}
                 onChange={(e) => setStrokeOutlineWidth(Number(e.target.value))}
-                className="flex-1 accent-emerald-700 h-2 touch-pan-x"
+                className="flex-1 accent-[var(--fcs-selection-color)] disabled:opacity-45 h-2 touch-pan-x"
               />
               <span className={`text-xs font-mono font-bold w-12 text-right ${themeClasses.textPrimary}`}>
                 {Number.isFinite(strokeOutlineWidth) ? strokeOutlineWidth : 60}px
@@ -316,7 +318,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
             </div>
             <button
               type="button"
-              disabled={contours.length === 0}
+              disabled={contours.length === 0 || isGlyphLocked}
               onClick={onOutlineStrokePaths}
               className={`w-full min-h-[40px] py-2 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.accentBtn}`}
             >
@@ -333,8 +335,9 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
           <div className="flex items-center space-x-2 anim-fade">
             <button
               type="button"
+              disabled={isGlyphLocked}
               onClick={onExecuteClear}
-              className="flex-1 min-h-[44px] py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors bg-rose-600 hover:bg-rose-700 text-white border-rose-700 cursor-pointer active:scale-95"
+              className="flex-1 min-h-[44px] py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors bg-rose-600 hover:bg-rose-700 text-white border-rose-700 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer active:scale-95"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
               <span>本当に全消去する</span>
@@ -354,7 +357,7 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
               if (contours.length === 0) return;
               setIsConfirmingClear(true);
             }}
-            disabled={contours.length === 0}
+            disabled={contours.length === 0 || isGlyphLocked}
             className="w-full min-h-[42px] py-2 rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors disabled:opacity-40 cursor-pointer"
             title="現在のグリフのすべての輪郭を消去 (Ctrl+Zで元に戻せます)"
           >

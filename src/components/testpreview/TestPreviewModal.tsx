@@ -2,7 +2,6 @@ import React from 'react';
 import { Sliders, Edit3, Eye } from 'lucide-react';
 import { TestPreviewModalProps } from './types';
 import { useTestPreviewState, type TestPreviewPersistedState } from './hooks/useTestPreviewState';
-import { getThemeClasses } from '../../utils/theme';
 import { PreviewToolbar } from './PreviewToolbar';
 import { TextControlsPanel } from './TextControlsPanel';
 import { TopControlsBar } from './TopControlsBar';
@@ -20,7 +19,7 @@ export interface TestPreviewModalWithPersistedProps extends TestPreviewModalProp
 export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (props) => {
   const { isOpen, onClose, project, setProject, onSelectGlyphForEdit, onOpenMojikumiStudio } = props;
   const state = useTestPreviewState(props);
-  const themeClasses = getThemeClasses(props.theme);
+  const { themeClasses } = state;
 
   if (!isOpen) return null;
 
@@ -135,7 +134,10 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
               {selectedCharInfo ? `「${selectedCharInfo.char}」調整` : '文字調整'}
             </span>
             {selectedCharInfo && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: 'var(--fcs-selection-color)' }}
+              />
             )}
           </button>
         </div>
@@ -152,7 +154,7 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
               >
                 {/* Adjuster content when active on mobile */}
                 {isMobileScreen && mobileTab === 'adjust' ? (
-                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                     <CharAdjustPanel project={project} state={state} onSelectGlyphForEdit={onSelectGlyphForEdit} />
                   </div>
                 ) : (
@@ -168,10 +170,10 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
                 onPointerMove={handleLeftResizePointerMove}
                 onPointerUp={handleLeftResizePointerUp}
                 onDoubleClick={() => setLeftSidebarWidth(280)}
-                className="hidden md:flex w-1.5 hover:w-2 bg-transparent hover:bg-emerald-500/40 active:bg-emerald-500 cursor-col-resize shrink-0 transition-[width,background-color] z-30 group items-center justify-center select-none"
+                className="hidden md:flex w-1.5 hover:w-2 bg-transparent hover:bg-[color-mix(in_srgb,var(--fcs-selection-color)_40%,transparent)] active:bg-[var(--fcs-selection-color)] cursor-col-resize shrink-0 transition-[width,background-color] z-30 group items-center justify-center select-none"
                 title="ドラッグで左設定パネルの幅を調整 (ダブルクリックで初期幅280pxにリセット)"
               >
-                <div className="w-0.5 h-8 bg-stone-300 dark:bg-stone-700 group-hover:bg-emerald-400 rounded-full" />
+                <div className="w-0.5 h-8 bg-[var(--fcs-border-strong)] group-hover:bg-[var(--fcs-selection-color)] rounded-full" />
               </div>
             )}
 
@@ -191,10 +193,10 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
                 onPointerMove={handleRightResizePointerMove}
                 onPointerUp={handleRightResizePointerUp}
                 onDoubleClick={() => setRightAdjusterWidth(300)}
-                className="hidden md:flex w-1.5 hover:w-2 bg-transparent hover:bg-emerald-500/40 active:bg-emerald-500 cursor-col-resize shrink-0 transition-[width,background-color] z-30 group items-center justify-center select-none"
+                className="hidden md:flex w-1.5 hover:w-2 bg-transparent hover:bg-[color-mix(in_srgb,var(--fcs-selection-color)_40%,transparent)] active:bg-[var(--fcs-selection-color)] cursor-col-resize shrink-0 transition-[width,background-color] z-30 group items-center justify-center select-none"
                 title="ドラッグで右微調整パネルの幅を調整 (ダブルクリックで初期幅300pxにリセット)"
               >
-                <div className="w-0.5 h-8 bg-stone-300 dark:bg-stone-700 group-hover:bg-emerald-400 rounded-full" />
+                <div className="w-0.5 h-8 bg-[var(--fcs-border-strong)] group-hover:bg-[var(--fcs-selection-color)] rounded-full" />
               </div>
             )}
 
@@ -234,10 +236,10 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
                       onPointerMove={handleRightResizePointerMove}
                       onPointerUp={handleRightResizePointerUp}
                       onDoubleClick={() => setRightAdjusterWidth(300)}
-                      className="hidden md:flex w-1.5 hover:w-2 bg-transparent hover:bg-emerald-500/40 active:bg-emerald-500 cursor-col-resize shrink-0 transition-[width,background-color] z-30 group items-center justify-center select-none"
+                      className="hidden md:flex w-1.5 hover:w-2 bg-transparent hover:bg-[color-mix(in_srgb,var(--fcs-selection-color)_40%,transparent)] active:bg-[var(--fcs-selection-color)] cursor-col-resize shrink-0 transition-[width,background-color] z-30 group items-center justify-center select-none"
                       title="ドラッグで右微調整パネルの幅を調整 (ダブルクリックで初期幅300pxにリセット)"
                     >
-                      <div className="w-0.5 h-8 bg-stone-300 dark:bg-stone-700 group-hover:bg-emerald-400 rounded-full" />
+                      <div className="w-0.5 h-8 bg-[var(--fcs-border-strong)] group-hover:bg-[var(--fcs-selection-color)] rounded-full" />
                     </div>
                   )}
 

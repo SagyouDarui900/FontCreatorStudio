@@ -33,7 +33,11 @@ const readPersistedRadicalsDensity = (): RadicalsDensity => {
   return 'medium';
 };
 
-export function useRadicalsResize() {
+export interface UseRadicalsResizeOptions {
+  dockSide?: 'left' | 'right';
+}
+
+export function useRadicalsResize({ dockSide = 'right' }: UseRadicalsResizeOptions = {}) {
   const [drawerWidth, setDrawerWidth] = useState<number>(readPersistedRadicalsWidth);
 
   const [gridDensity, setGridDensity] = useState<RadicalsDensity>(readPersistedRadicalsDensity);
@@ -131,7 +135,7 @@ export function useRadicalsResize() {
         cleanupDragRef.current = null;
 
         if (persist) {
-          const delta = startX - latestClientX;
+          const delta = dockSide === 'left' ? latestClientX - startX : startX - latestClientX;
           updateDrawerWidth(startWidth + delta, true);
         }
       };
@@ -140,7 +144,7 @@ export function useRadicalsResize() {
         if (moveEvent.pointerId !== pointerId) return;
         moveEvent.preventDefault();
         latestClientX = moveEvent.clientX;
-        const delta = startX - latestClientX;
+        const delta = dockSide === 'left' ? latestClientX - startX : startX - latestClientX;
         const nextWidth = clampRadicalsWidth(startWidth + delta);
 
         if (rafId !== null) cancelAnimationFrame(rafId);
@@ -166,7 +170,7 @@ export function useRadicalsResize() {
 
       cleanupDragRef.current = () => finishDrag(false);
     },
-    [drawerWidth, updateDrawerWidth]
+    [dockSide, drawerWidth, updateDrawerWidth]
   );
 
   return {

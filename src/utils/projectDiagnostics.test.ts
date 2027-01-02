@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runProjectDiagnostics } from './projectDiagnostics';
+import { getCharacterCategoryType, runProjectDiagnostics } from './projectDiagnostics';
 import { FontProject, GlyphData } from '../types';
 
 function makeProject(glyphs: Record<number, GlyphData>): FontProject {
@@ -82,5 +82,12 @@ describe('Q-M3 pixel-only glyphs in project diagnostics', () => {
     const report = runProjectDiagnostics(project, { scope: 'registered_only' });
     expect(report.emptyCount).toBe(1);
     expect(report.items.find((i) => i.unicode === 0x3042)?.status).toBe('empty');
+  });
+
+  it('classifies extended Latin and CJK Compatibility Ideographs in the right categories', () => {
+    expect(getCharacterCategoryType(0x00e9, 'é')).toBe('latin');
+    expect(getCharacterCategoryType(0x014d, 'ō')).toBe('latin');
+    expect(getCharacterCategoryType(0x00d7, '×')).toBe('symbols');
+    expect(getCharacterCategoryType(0xfa11, '﨑')).toBe('kanji');
   });
 });

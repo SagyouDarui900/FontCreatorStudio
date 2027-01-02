@@ -23,13 +23,13 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
     activeGlyphContours,
     isPixelOnlyActiveGlyph,
     glyphEntries,
-    isLight,
     isDocked,
     setIsDocked,
     handleDragStart,
     handleDragMove,
     handleDragEnd,
     isSelectedGlyphDeleted,
+    themeClasses,
   } = state;
 
   return (
@@ -39,14 +39,14 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
       onPointerUp={!isDocked ? handleDragEnd : undefined}
       className={`flex items-center justify-between pb-2 mb-2 border-b border-inherit select-none ${
         !isDocked
-          ? 'cursor-grab active:cursor-grabbing p-1 -mx-1 rounded-t-xl bg-emerald-500/5 dark:bg-emerald-500/10'
+          ? 'cursor-grab active:cursor-grabbing p-1 -mx-1 rounded-t-xl bg-[color-mix(in_srgb,var(--fcs-selection-color)_8%,transparent)]'
           : ''
       }`}
     >
       <div className="flex items-center space-x-2 min-w-0 flex-1 pr-1">
         {!isDocked && (
           <div
-            className="p-1 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 shrink-0"
+            className="p-1 text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)] shrink-0"
             title="ドラッグして小窓を移動"
           >
             <GripVertical className="w-4 h-4" />
@@ -58,7 +58,7 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
             <span
               className={`flex items-center justify-center w-8 h-8 rounded-lg font-bold text-base shrink-0 ${
                 activeGlyphContours.length > 0
-                  ? 'bg-emerald-600 text-white'
+                  ? `${themeClasses.accentBtn}`
                   : 'bg-amber-600 text-white'
               }`}
               title={
@@ -74,7 +74,7 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
               {selectedCharInfo.char}
             </span>
           ) : (
-            <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-stone-300 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-bold text-xs shrink-0">
+            <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--fcs-surface-inset)] text-[var(--fcs-text-muted)] font-bold text-xs shrink-0 border border-[var(--fcs-border)]">
               ?
             </span>
           )}
@@ -83,6 +83,7 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
           <select
             aria-label="調整する文字を選択"
             value={selectedCharInfo ? selectedCharInfo.unicode : ''}
+            onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => {
               const u = Number(e.target.value);
               if (u && project.glyphs[u]) {
@@ -90,11 +91,7 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
                 selectCharForAdjust({ char: ch, unicode: u, lineIndex: -1, charIndex: -1 });
               }
             }}
-            className={`flex-1 text-xs py-1.5 px-2 rounded-lg border font-bold truncate ${
-              isLight
-                ? 'bg-white border-[var(--fcs-border)] text-stone-800'
-                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] text-emerald-200'
-            }`}
+            className="flex-1 text-xs py-1.5 px-2 rounded-lg border font-bold truncate bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-[var(--fcs-text)]"
           >
             <option value="">-- 調整する文字を選択 --</option>
             {glyphEntries.map((item) => (
@@ -114,8 +111,9 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
       <div className="flex items-center space-x-1 shrink-0">
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setIsDocked(!isDocked)}
-          className="p-1.5 rounded-md hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
+          className={`p-1.5 rounded-md text-[var(--fcs-text-muted)] transition-colors cursor-pointer ${themeClasses.activeToolHover}`}
           title={isDocked ? 'フローティング小窓にする (ドラッグ移動可能)' : '右サイドバーに固定ドックする'}
         >
           {isDocked ? <Maximize2 className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
@@ -124,8 +122,9 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
           <button
             type="button"
             aria-label="選択を解除"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={() => selectCharForAdjust(null)}
-            className="p-1.5 rounded-md hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 transition-colors"
+            className={`p-1.5 rounded-md text-[var(--fcs-text-muted)] transition-colors cursor-pointer ${themeClasses.activeToolHover}`}
             title="選択を解除"
           >
             <X className="w-4 h-4" />
@@ -136,10 +135,12 @@ export const CharAdjustHeader: React.FC<CharAdjustHeaderProps> = ({ project, sta
   );
 };
 
-export const CharAdjustNoSelection: React.FC = () => (
-  <div className="p-5 text-center space-y-3 text-stone-500 dark:text-stone-400 my-auto">
-    <MousePointerClick className="w-10 h-10 mx-auto text-emerald-600" />
-    <p className="text-xs font-bold leading-relaxed">
+export const CharAdjustNoSelection: React.FC<{ accentTextClass?: string }> = ({
+  accentTextClass = 'text-[var(--fcs-selection-color)]',
+}) => (
+  <div className="p-5 text-center space-y-3 text-[var(--fcs-text-muted)] my-auto">
+    <MousePointerClick className={`w-10 h-10 mx-auto ${accentTextClass}`} />
+    <p className="text-xs font-bold leading-relaxed text-[var(--fcs-text)]">
       文章内の文字をクリック、または上のドロップダウンから調整したい文字を選択してください
     </p>
     <p className="text-[11px] opacity-80 leading-relaxed">
@@ -153,6 +154,7 @@ interface CharAdjustMissingGlyphProps {
   isLight: boolean;
   isSelectedGlyphDeleted: boolean;
   hasEditCallback: boolean;
+  accentBtnClass?: string;
   onJumpToMainEditor: () => void;
 }
 
@@ -161,6 +163,7 @@ export const CharAdjustMissingGlyph: React.FC<CharAdjustMissingGlyphProps> = ({
   isLight,
   isSelectedGlyphDeleted,
   hasEditCallback,
+  accentBtnClass = 'bg-[var(--fcs-selection-color)] text-white hover:opacity-90',
   onJumpToMainEditor,
 }) => (
   <div className="p-4 my-auto space-y-4">
@@ -196,7 +199,7 @@ export const CharAdjustMissingGlyph: React.FC<CharAdjustMissingGlyphProps> = ({
         <button
           type="button"
           onClick={onJumpToMainEditor}
-          className="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center gap-1.5 transition-colors active:scale-95 shadow-sm cursor-pointer"
+          className={`w-full py-2.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors active:scale-95 shadow-sm cursor-pointer ${accentBtnClass}`}
         >
           <Pencil className="w-3.5 h-3.5" />
           <span>「{charLabel}」をエディタで作字する</span>

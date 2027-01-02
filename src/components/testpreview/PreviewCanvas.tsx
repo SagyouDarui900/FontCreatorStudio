@@ -66,6 +66,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
     mobileTab,
     isMobileScreen,
     getGlyphMetric,
+    themeClasses,
   } = state;
 
   const isMobilePreviewFocused = isMobileScreen && mobileTab === 'preview';
@@ -187,9 +188,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         isLight ? 'bg-[var(--fcs-surface-subtle)]' : 'bg-[var(--fcs-surface-inset)]'
       } ${
         showGenkoGrid
-          ? isLight
-            ? 'bg-[radial-gradient(#c8ded3_1px,transparent_1px)] [background-size:24px_24px]'
-            : 'bg-[radial-gradient(#25362b_1px,transparent_1px)] [background-size:24px_24px]'
+          ? 'bg-[radial-gradient(var(--fcs-grid-stroke)_1px,transparent_1px)] [background-size:24px_24px]'
           : ''
       }`
     : `order-1 md:order-2 w-full ${
@@ -198,16 +197,14 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         isLight ? 'bg-[var(--fcs-surface-subtle)]' : 'bg-[var(--fcs-surface-inset)]'
       } ${
         showGenkoGrid
-          ? isLight
-            ? 'bg-[radial-gradient(#c8ded3_1px,transparent_1px)] [background-size:24px_24px]'
-            : 'bg-[radial-gradient(#25362b_1px,transparent_1px)] [background-size:24px_24px]'
+          ? 'bg-[radial-gradient(var(--fcs-grid-stroke)_1px,transparent_1px)] [background-size:24px_24px]'
           : ''
       }`;
 
   return (
     <div className={containerClassName}>
       {errorMsg ? (
-        <div className="p-4 bg-rose-50 border border-rose-300 rounded text-rose-700 text-xs">
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 rounded text-rose-700 dark:text-rose-200 text-xs">
           {errorMsg}
         </div>
       ) : isWaterfall ? (
@@ -221,7 +218,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           }`}
         >
           {isShapedText && (
-            <div className="px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-900 dark:text-emerald-200 select-none">
+            <div className={`px-3 py-2 rounded-lg border text-[11px] select-none ${themeClasses.accentBadge}`}>
               <span className="font-bold">整形表示中: </span>
               <span>1行を1つのテキストとして表示し、カーニングと合字を確認できます。文字のクリック選択とホバー表示はできません。</span>
             </div>
@@ -229,11 +226,9 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           {waterfallSizes.map((size) => (
             <div
               key={size}
-              className={`flex flex-col space-y-1.5 border-b pb-4 ${
-                isLight ? 'border-emerald-200' : 'border-[var(--fcs-border)]'
-              }`}
+              className="flex flex-col space-y-1.5 border-b border-[var(--fcs-border)] pb-4"
             >
-              <span className={`text-[10px] font-mono ${isLight ? 'text-stone-500' : 'text-emerald-500'}`}>
+              <span className="text-[10px] font-mono text-[var(--fcs-text-muted)]">
                 {size}px
               </span>
               {writingMode === 'vertical' ? (
@@ -248,10 +243,10 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                       textAlign: textAlign,
                       writingMode: 'vertical-rl',
                       textOrientation: 'mixed',
-                      height: `${Math.max(220, Math.round(size * 6))}px`,
+                      height: `${Math.max(220, Math.round(size * 8))}px`,
                       fontFeatureSettings: getFontFeatureSettings('vertical', useTsume),
                     }}
-                    className={`whitespace-pre-wrap w-max min-w-full break-normal py-1 ${isLight ? 'text-stone-900' : 'text-emerald-100'}`}
+                    className="whitespace-pre-wrap w-max min-w-full break-normal py-1 text-[var(--fcs-text)]"
                   >
                     {renderText(size)}
                   </div>
@@ -267,7 +262,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                     writingMode: 'horizontal-tb',
                     fontFeatureSettings: getFontFeatureSettings('horizontal', useTsume),
                   }}
-                  className={`whitespace-pre-wrap break-words ${isLight ? 'text-stone-900' : 'text-emerald-100'}`}
+                  className="whitespace-pre-wrap break-words text-[var(--fcs-text)]"
                 >
                   {renderText(size)}
                 </div>
@@ -285,17 +280,13 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
               writingMode === 'vertical'
                 ? 'min-w-[280px] sm:min-w-[360px] max-w-full overflow-x-auto overscroll-contain min-h-[calc(100dvh-260px)] md:min-h-[calc(100dvh-220px)]'
                 : 'w-full max-w-3xl lg:max-w-4xl min-h-[calc(100dvh-260px)] md:min-h-[calc(100dvh-220px)]'
-            } ${
-              isLight
-                ? 'bg-white border-[var(--fcs-border)]'
-                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
-            }`}
+            } bg-[var(--fcs-surface-card)] border-[var(--fcs-border)]`}
           >
             {/* Empty Glyph Feedback Notice */}
             {isShapedText && (
               <div
                 dir="ltr"
-                className="mb-4 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-900 dark:text-emerald-200 flex items-center gap-2 select-none"
+                className={`mb-4 px-3 py-2 rounded-lg border text-[11px] flex items-center gap-2 select-none ${themeClasses.accentBadge}`}
               >
                 <span className="font-bold shrink-0">整形表示中:</span>
                 <span>1行を1つのテキストとして表示し、カーニングと合字を確認できます。文字のクリック選択とホバー表示はできません。</span>
@@ -327,7 +318,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                             : 'h-[220px]'
                           : 'h-[440px] lg:h-[500px]'
                     }`
-                  : 'w-full overflow-hidden'
+                  : 'w-full'
               }`}
             >
               {/* Multi-line Notebook Ruling Layer */}
@@ -353,9 +344,9 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                   textOrientation: writingMode === 'vertical' ? 'mixed' : undefined,
                   fontFeatureSettings: getFontFeatureSettings(writingMode, useTsume),
                 }}
-                className={`relative z-10 whitespace-pre-wrap select-text ${
-                  isLight ? 'text-stone-900' : 'text-emerald-50'
-                } ${writingMode === 'vertical' ? 'h-full w-full break-normal' : 'min-h-[300px] w-full break-words'}`}
+                className={`relative z-10 whitespace-pre-wrap select-text text-[var(--fcs-text)] ${
+                  writingMode === 'vertical' ? 'h-full w-full break-normal' : 'min-h-[300px] w-full break-words'
+                }`}
               >
                 {renderedText}
               </div>

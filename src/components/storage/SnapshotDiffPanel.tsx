@@ -188,6 +188,10 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
         </label>
       </div>
 
+      <p className={`text-[10.5px] leading-snug shrink-0 ${themeClasses.textMuted}`}>
+        文字ごとの輪郭・送り幅・アンカーを比較し、選択した文字のみ部分復元できます（IVS異体字やカーニング等はスナップショット全体の復元をご利用ください）。
+      </p>
+
       {(baseResolved.error || targetResolved.error) && (
         <div className="px-3 py-2 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2 shrink-0">
           <AlertCircle className="w-4 h-4 shrink-0" />

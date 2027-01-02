@@ -34,7 +34,7 @@ export interface BatchModalTarget {
 
 type UseRadicalsDrawerControllerParams = Pick<
   RadicalsDrawerProps,
-  'isOpen' | 'onClose' | 'onInsertRadical' | 'selectedChar' | 'allGlyphs' | 'unitsPerEm'
+  'isOpen' | 'onClose' | 'onInsertRadical' | 'selectedChar' | 'allGlyphs' | 'unitsPerEm' | 'dockSide'
 > & {
   baselineY: number;
 };
@@ -47,8 +47,9 @@ export function useRadicalsDrawerController({
   allGlyphs,
   baselineY,
   unitsPerEm,
+  dockSide = 'right',
 }: UseRadicalsDrawerControllerParams) {
-  const resize = useRadicalsResize();
+  const resize = useRadicalsResize({ dockSide });
   const [activeTab, setActiveTab] = useState<DrawerTab>('preset');
   const [placement, setPlacement] = useState<RadicalPlacement>('auto');
   const [linkAsComponent, setLinkAsComponent] = useState<boolean>(false);

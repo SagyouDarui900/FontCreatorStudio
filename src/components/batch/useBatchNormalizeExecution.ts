@@ -159,12 +159,12 @@ export function useBatchNormalizeExecution({
       const targetIvsKeys = appliedIvs.map(([k]) => k);
       if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
         const totalSkipped = lockedTargetCount + skippedInCommit;
-        if (totalSkipped > 0) {
-          onShowToast?.(
-            `正規化できる対象がありませんでした（ロック等で${totalSkipped}文字をスキップ）`,
-            'warning'
-          );
-        }
+        onShowToast?.(
+          totalSkipped > 0
+            ? `正規化できる対象がありませんでした（ロック等で${totalSkipped}文字をスキップ）`
+            : '正規化できる輪郭データを持つ文字がありませんでした',
+          'warning'
+        );
         return;
       }
 

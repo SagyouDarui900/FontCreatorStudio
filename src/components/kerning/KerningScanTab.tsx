@@ -195,7 +195,7 @@ export const KerningScanTab: React.FC<KerningScanTabProps> = ({
               </div>
               <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
                 <div
-                  className="h-full bg-emerald-600 transition-[width] duration-150"
+                  className="h-full bg-[var(--fcs-selection-color)] transition-[width] duration-150"
                   style={{ width: `${Math.max(0, Math.min(100, autoScanProgress.percent))}%` }}
                 />
               </div>
@@ -253,7 +253,7 @@ export const KerningScanTab: React.FC<KerningScanTabProps> = ({
                           return next;
                         });
                       }}
-                      className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                      className="rounded accent-[var(--fcs-selection-color)] w-4 h-4 shrink-0"
                     />
                     <div className="w-16 text-center font-mono text-sm font-bold tracking-widest shrink-0">
                       {cand.leftChar} {cand.rightChar}

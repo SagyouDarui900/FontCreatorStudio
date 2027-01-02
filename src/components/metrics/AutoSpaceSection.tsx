@@ -68,11 +68,12 @@ export const AutoSpaceSection: React.FC<AutoSpaceSectionProps> = ({
                 <button
                   key={preset.id}
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={() => {
                     setSpacingPreset(preset.id);
                     onExecuteAutoSpacing(preset.id);
                   }}
-                  className={`p-2 rounded-lg border text-left flex items-start justify-between transition-colors cursor-pointer active:scale-98 ${
+                  className={`p-2 rounded-lg border text-left flex items-start justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer active:scale-98 ${
                     isSelected
                       ? `${themeClasses.activeTool} border`
                       : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
@@ -111,9 +112,10 @@ export const AutoSpaceSection: React.FC<AutoSpaceSectionProps> = ({
                 min={60}
                 max={160}
                 step={10}
+                disabled={isGlyphLocked}
                 value={Math.round(marginScale * 100)}
                 onChange={(e) => setMarginScale(Number(e.target.value) / 100)}
-                className="w-full accent-emerald-600 cursor-pointer"
+                className="w-full accent-[var(--fcs-selection-color)] disabled:opacity-45 cursor-pointer"
               />
             </div>
           )}
@@ -122,8 +124,8 @@ export const AutoSpaceSection: React.FC<AutoSpaceSectionProps> = ({
           <button
             type="button"
             onClick={() => onExecuteAutoSpacing(spacingPreset)}
-            disabled={contours.length === 0}
-            className={`w-full min-h-[42px] py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-2 transition-colors active:scale-95 disabled:opacity-40 cursor-pointer ${themeClasses.accentBtn}`}
+            disabled={contours.length === 0 || isGlyphLocked}
+            className={`w-full min-h-[42px] py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-2 transition-colors active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${themeClasses.accentBtn}`}
             title="サイドベアリングを自動適用 (ショートカット: Shift+Alt+S)"
           >
             <AlignCenter className="w-4 h-4 shrink-0" />

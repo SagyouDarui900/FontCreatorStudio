@@ -7,6 +7,7 @@ interface CharAdjustVectorPreviewProps {
   unitsPerEm?: number;
   ascender?: number;
   isLight: boolean;
+  accentTextClass?: string;
   showLivePreviewBox: boolean;
   onToggleShowLivePreviewBox: () => void;
   livePreviewContours: PathContour[];
@@ -19,7 +20,8 @@ interface CharAdjustVectorPreviewProps {
 export const CharAdjustVectorPreview: React.FC<CharAdjustVectorPreviewProps> = ({
   unitsPerEm,
   ascender,
-  isLight,
+  isLight: _isLight,
+  accentTextClass = 'text-[var(--fcs-selection-color)]',
   showLivePreviewBox,
   onToggleShowLivePreviewBox,
   livePreviewContours,
@@ -35,16 +37,12 @@ export const CharAdjustVectorPreview: React.FC<CharAdjustVectorPreviewProps> = (
   const total = upm + pad * 2;
 
   return (
-    <div
-      className={`p-2 rounded-xl border flex flex-col items-center justify-center shrink-0 relative overflow-hidden transition-colors ${
-        isLight ? 'bg-white border-emerald-200' : 'bg-[var(--fcs-surface-inset)] border-emerald-900/60'
-      }`}
-    >
-      <div className="w-full flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 px-0.5">
+    <div className="p-2 rounded-xl border flex flex-col items-center justify-center shrink-0 relative overflow-hidden transition-colors bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]">
+      <div className="w-full flex items-center justify-between text-[11px] text-[var(--fcs-text-muted)] px-0.5">
         <button
           type="button"
           onClick={onToggleShowLivePreviewBox}
-          className="font-bold flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
+          className={`font-bold flex items-center gap-1.5 hover:underline cursor-pointer ${accentTextClass}`}
         >
           <span>ベクター輪郭プレビュー</span>
           <span className="text-[10px] font-normal opacity-75">
@@ -55,10 +53,10 @@ export const CharAdjustVectorPreview: React.FC<CharAdjustVectorPreviewProps> = (
       </div>
 
       {showLivePreviewBox && (
-        <div className="mt-2 w-28 h-28 border border-dashed border-emerald-500/40 relative bg-emerald-50/20 dark:bg-emerald-950/20 rounded-lg flex items-center justify-center">
+        <div className="mt-2 w-28 h-28 border border-dashed border-[var(--fcs-border-strong)] relative bg-[var(--fcs-surface-card)] rounded-lg flex items-center justify-center">
           <svg
             viewBox={`-${pad} -${pad} ${total} ${total}`}
-            className="w-full h-full overflow-visible text-emerald-900 dark:text-emerald-300"
+            className="w-full h-full overflow-visible text-[var(--fcs-text)]"
           >
             {/* EM Box Frame */}
             <rect
@@ -67,7 +65,8 @@ export const CharAdjustVectorPreview: React.FC<CharAdjustVectorPreviewProps> = (
               width={upm}
               height={upm}
               fill="none"
-              stroke="rgba(16,185,129,0.25)"
+              stroke="var(--fcs-selection-color)"
+              strokeOpacity="0.3"
               strokeWidth={Math.max(2, Math.round(upm * 0.01))}
               strokeDasharray={`${Math.round(upm * 0.02)} ${Math.round(upm * 0.02)}`}
             />
@@ -86,7 +85,8 @@ export const CharAdjustVectorPreview: React.FC<CharAdjustVectorPreviewProps> = (
               y1={-pad}
               x2={half}
               y2={upm + pad}
-              stroke="rgba(16,185,129,0.3)"
+              stroke="var(--fcs-selection-color)"
+              strokeOpacity="0.3"
               strokeWidth={Math.max(1.5, Math.round(upm * 0.008))}
               strokeDasharray={`${Math.round(upm * 0.015)} ${Math.round(upm * 0.015)}`}
             />
@@ -95,7 +95,8 @@ export const CharAdjustVectorPreview: React.FC<CharAdjustVectorPreviewProps> = (
               y1={half}
               x2={upm + pad}
               y2={half}
-              stroke="rgba(16,185,129,0.3)"
+              stroke="var(--fcs-selection-color)"
+              strokeOpacity="0.3"
               strokeWidth={Math.max(1.5, Math.round(upm * 0.008))}
               strokeDasharray={`${Math.round(upm * 0.015)} ${Math.round(upm * 0.015)}`}
             />
@@ -116,7 +117,7 @@ export const CharAdjustVectorPreview: React.FC<CharAdjustVectorPreviewProps> = (
         </div>
       )}
 
-      <div className="mt-1 flex items-center justify-center gap-2 text-[10.5px] font-mono text-stone-600 dark:text-stone-300">
+      <div className="mt-1 flex items-center justify-center gap-2 text-[10.5px] font-mono text-[var(--fcs-text-muted)]">
         <span>オフセット: ({adjustDx}, {adjustDy}) U</span>
         <span>・</span>
         <span>倍率: {adjustScaleX}%×{adjustScaleY}%</span>

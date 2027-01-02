@@ -291,7 +291,7 @@ export const ReleaseKitSection: React.FC<ReleaseKitSectionProps> = ({
                   type="checkbox"
                   checked={item.checked}
                   onChange={(e) => item.set(e.target.checked)}
-                  className="accent-emerald-600 rounded"
+                  className="rounded"
                 />
                 <span className="font-semibold">{item.label}</span>
               </label>

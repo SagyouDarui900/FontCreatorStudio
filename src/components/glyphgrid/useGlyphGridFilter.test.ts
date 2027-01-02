@@ -38,4 +38,32 @@ describe('creation grid categories (M27)', () => {
     expect(tabs).toContainEqual({ id: 'hentaigana', label: '変体仮名' });
     expect(tabs).toContainEqual({ id: 'jinmeiyo', label: '人名用' });
   });
+
+  it('includes latin_extended, kyoiku, and compat_variants in category groups and quick tabs', () => {
+    const groups = buildCategoryGroups(0);
+    const latinSymbols = groups.find((g) => g.groupName === '英数・記号')!;
+    const kyoikuGroup = groups.find((g) => g.groupName === '小学校配当漢字 (教育漢字)')!;
+    const kanjiGroup = groups.find((g) => g.groupName === '常用・JIS水準漢字')!;
+
+    expect(latinSymbols.items).toContainEqual({
+      id: 'latin_extended',
+      name: '拡張ラテン (欧文アクセント)',
+      count: '190字',
+    });
+    expect(kyoikuGroup.items).toContainEqual({
+      id: 'kyoiku',
+      name: '教育漢字 (小1〜小6 全字)',
+      count: '1,026字',
+    });
+    expect(kanjiGroup.items).toContainEqual({
+      id: 'compat_variants',
+      name: '実務異体字・CJK互換漢字',
+      count: '141字',
+    });
+
+    const tabs = buildQuickCategoryTabs(0);
+    expect(tabs).toContainEqual({ id: 'latin_extended', label: '拡張ラテン' });
+    expect(tabs).toContainEqual({ id: 'kyoiku', label: '教育' });
+    expect(tabs).toContainEqual({ id: 'compat_variants', label: '異体字' });
+  });
 });

@@ -12,6 +12,8 @@ interface MetricsSettingsSectionProps {
   scaleGlyphsOnResize: boolean;
   setScaleGlyphsOnResize: (val: boolean) => void;
   handleUpmChange: (newUpm: number) => void;
+  ascInputRef?: React.RefObject<HTMLInputElement | null>;
+  descInputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
 export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
@@ -23,6 +25,8 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
   scaleGlyphsOnResize,
   setScaleGlyphsOnResize,
   handleUpmChange,
+  ascInputRef: externalAscInputRef,
+  descInputRef: externalDescInputRef,
 }) => {
   const effectiveUpm = formData.unitsPerEm ?? 1000;
   const effectiveAsc = formData.ascender ?? 800;
@@ -39,8 +43,10 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
   const [lineGapDraft, setLineGapDraft] = useState<string>(String(effectiveLineGap));
 
   const upmInputRef = useRef<HTMLInputElement>(null);
-  const ascInputRef = useRef<HTMLInputElement>(null);
-  const descInputRef = useRef<HTMLInputElement>(null);
+  const localAscInputRef = useRef<HTMLInputElement>(null);
+  const localDescInputRef = useRef<HTMLInputElement>(null);
+  const ascInputRef = externalAscInputRef ?? localAscInputRef;
+  const descInputRef = externalDescInputRef ?? localDescInputRef;
   const capHeightInputRef = useRef<HTMLInputElement>(null);
   const xHeightInputRef = useRef<HTMLInputElement>(null);
   const lineGapInputRef = useRef<HTMLInputElement>(null);
@@ -55,13 +61,13 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
     if (document.activeElement !== ascInputRef.current) {
       setAscDraft(String(effectiveAsc));
     }
-  }, [effectiveAsc]);
+  }, [effectiveAsc, ascInputRef]);
 
   useEffect(() => {
     if (document.activeElement !== descInputRef.current) {
       setDescDraft(String(effectiveDesc));
     }
-  }, [effectiveDesc]);
+  }, [effectiveDesc, descInputRef]);
 
   useEffect(() => {
     if (document.activeElement !== capHeightInputRef.current) {

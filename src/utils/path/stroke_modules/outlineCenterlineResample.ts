@@ -48,6 +48,7 @@ export function resampleAndAnalyzeCenterline(
     smoothY,
     smoothP,
     smoothV,
+    cornerMask,
   } = prep;
   const cp = options?.customPreset;
 
@@ -141,16 +142,16 @@ export function resampleAndAnalyzeCenterline(
   resampled.push({ x: smoothX[0], y: smoothY[0], pressure: smoothP[0], speed: smoothV[0], time: rawPts[0].time });
 
   for (let i = 0; i < numRaw - 1; i++) {
-    const p0x = i > 0 ? smoothX[i - 1] : smoothX[i];
-    const p0y = i > 0 ? smoothY[i - 1] : smoothY[i];
     const p1x = smoothX[i];
     const p1y = smoothY[i];
     const p1v = smoothV[i];
     const p2x = smoothX[i + 1];
     const p2y = smoothY[i + 1];
     const p2v = smoothV[i + 1];
-    const p3x = i + 2 < numRaw ? smoothX[i + 2] : p2x;
-    const p3y = i + 2 < numRaw ? smoothY[i + 2] : p2y;
+    const p0x = i > 0 && (!cornerMask[i] || intensityNorm <= 0.05) ? smoothX[i - 1] : p1x;
+    const p0y = i > 0 && (!cornerMask[i] || intensityNorm <= 0.05) ? smoothY[i - 1] : p1y;
+    const p3x = i + 2 < numRaw && (!cornerMask[i + 1] || intensityNorm <= 0.05) ? smoothX[i + 2] : p2x;
+    const p3y = i + 2 < numRaw && (!cornerMask[i + 1] || intensityNorm <= 0.05) ? smoothY[i + 2] : p2y;
 
     const segDist = Math.hypot(p2x - p1x, p2y - p1y);
     let segStep = baseStepTarget;
@@ -256,8 +257,32 @@ export function resampleAndAnalyzeCenterline(
   for (let i = 0; i < n; i++) {
     const prevIdx = Math.max(0, i - windowRadius);
     const nextIdx = Math.min(n - 1, i + windowRadius);
+
+    // Guard against tangent cancellation / flipping on tight acute or 180-deg hairpin bends
+    const bx = resampled[i].x - resampled[prevIdx].x;
+    const by = resampled[i].y - resampled[prevIdx].y;
+    const fx = resampled[nextIdx].x - resampled[i].x;
+    const fy = resampled[nextIdx].y - resampled[i].y;
+    const bLen = Math.hypot(bx, by);
+    const fLen = Math.hypot(fx, fy);
+
     let dx = resampled[nextIdx].x - resampled[prevIdx].x;
     let dy = resampled[nextIdx].y - resampled[prevIdx].y;
+
+    if (bLen > 0.25 && fLen > 0.25) {
+      const cosLegs = (bx * fx + by * fy) / (bLen * fLen);
+      if (cosLegs < -0.45) {
+        const p1 = Math.max(0, i - 1);
+        const n1 = Math.min(n - 1, i + 1);
+        const ldx = resampled[n1].x - resampled[p1].x;
+        const ldy = resampled[n1].y - resampled[p1].y;
+        if (ldx * ldx + ldy * ldy >= 0.01) {
+          dx = ldx;
+          dy = ldy;
+        }
+      }
+    }
+
     if (dx * dx + dy * dy < 0.000001) {
       dx = resampled[Math.min(n - 1, i + 1)].x - resampled[Math.max(0, i - 1)].x;
       dy = resampled[Math.min(n - 1, i + 1)].y - resampled[Math.max(0, i - 1)].y;
@@ -268,9 +293,17 @@ export function resampleAndAnalyzeCenterline(
   }
 
   for (let pass = 0; pass < 2; pass++) {
+    const prevTx = new Float64Array(txArr);
+    const prevTy = new Float64Array(tyArr);
     for (let i = 1; i < n - 1; i++) {
-      const avgTx = txArr[i - 1] * 0.25 + txArr[i] * 0.5 + txArr[i + 1] * 0.25;
-      const avgTy = tyArr[i - 1] * 0.25 + tyArr[i] * 0.5 + tyArr[i + 1] * 0.25;
+      // Do not blend opposing unit tangents across hairpins (>105 deg)
+      const dotL = prevTx[i - 1] * prevTx[i] + prevTy[i - 1] * prevTy[i];
+      const dotR = prevTx[i + 1] * prevTx[i] + prevTy[i + 1] * prevTy[i];
+      const wL = dotL > -0.25 ? 0.25 : 0;
+      const wR = dotR > -0.25 ? 0.25 : 0;
+      const wC = 1.0 - wL - wR;
+      const avgTx = prevTx[i - 1] * wL + prevTx[i] * wC + prevTx[i + 1] * wR;
+      const avgTy = prevTy[i - 1] * wL + prevTy[i] * wC + prevTy[i + 1] * wR;
       const len = Math.hypot(avgTx, avgTy) || 1;
       txArr[i] = avgTx / len;
       tyArr[i] = avgTy / len;

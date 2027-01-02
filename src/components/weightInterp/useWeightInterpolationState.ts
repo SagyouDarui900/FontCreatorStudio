@@ -115,8 +115,15 @@ export function useWeightInterpolationState({
 
   const wasOpenRef = useRef<boolean>(false);
   const lastSelectedUnicodeRef = useRef<number>(selectedUnicode);
+  const lastProjectIdRef = useRef<string>(project.id);
 
   useEffect(() => {
+    const projectChanged = lastProjectIdRef.current !== project.id;
+    if (projectChanged) {
+      lastProjectIdRef.current = project.id;
+      setVarMasterProjects({});
+      setPendingNewProject(null);
+    }
     if (!isOpen) {
       wasOpenRef.current = false;
       abortZipRef.current = true;
@@ -128,11 +135,11 @@ export function useWeightInterpolationState({
       return;
     }
     const justOpened = !wasOpenRef.current;
-    if (justOpened) {
+    if (justOpened || projectChanged) {
       setZipMergeOverlaps(!isPixelProject);
       setZipBalanceSideBearings(!isPixelProject);
     }
-    if (justOpened || lastSelectedUnicodeRef.current !== selectedUnicode) {
+    if (justOpened || projectChanged || lastSelectedUnicodeRef.current !== selectedUnicode) {
       setPreviewUnicode(selectedUnicode);
       setMasterAUnicode(selectedUnicode);
       const other = nonEmptyGlyphsRef.current.find((g) => g.unicode !== selectedUnicode);
@@ -140,7 +147,7 @@ export function useWeightInterpolationState({
       lastSelectedUnicodeRef.current = selectedUnicode;
       wasOpenRef.current = true;
     }
-  }, [isOpen, selectedUnicode, isPixelProject]);
+  }, [isOpen, selectedUnicode, isPixelProject, project.id]);
 
   useEffect(() => {
     return () => {

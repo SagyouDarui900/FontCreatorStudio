@@ -7,6 +7,8 @@ import { JOUYOU_KANJI_2136 } from './jisKanjiSets';
 import { JINMEIYO_KANJI_864 } from './jinmeiyoKanji';
 import { HENTAIGANA_LIST } from './hentaigana';
 import { SYMBOLS_2_LIST, SYMBOLS_3_LIST, SYMBOLS_4_LIST } from './symbolSets';
+import { LATIN_EXTENDED_LIST } from './latinExtendedSet';
+import { COMPAT_VARIANTS_LIST } from './compatVariantsSet';
 
 // 小学校各学年の配当漢字 (計1026字)
 export const ELEMENTARY_GRADE_KANJI = {
@@ -129,6 +131,15 @@ export const ELEMENTARY_GRADE_KANJI = {
   ],
 };
 
+export const KYOIKU_KANJI_1026: string[] = [
+  ...ELEMENTARY_GRADE_KANJI.grade1,
+  ...ELEMENTARY_GRADE_KANJI.grade2,
+  ...ELEMENTARY_GRADE_KANJI.grade3,
+  ...ELEMENTARY_GRADE_KANJI.grade4,
+  ...ELEMENTARY_GRADE_KANJI.grade5,
+  ...ELEMENTARY_GRADE_KANJI.grade6,
+];
+
 export { KANA_PAIRS, SMALL_KANA_REVERSE } from './kanaPairs';
 
 // 縦書き用約物・記号の定義（OpenType vert / Unicode Vertical Presentation Forms）
@@ -246,6 +257,12 @@ export const UNICODE_CATEGORIES: CharCategory[] = [
     chars: FULLWIDTH_ALNUM,
   },
   {
+    id: 'latin_extended',
+    name: '拡張ラテン・欧文アクセント (190字)',
+    nameEn: 'Latin-1 Supplement & Latin Extended-A',
+    charList: LATIN_EXTENDED_LIST,
+  },
+  {
     id: 'symbols',
     name: '記号1：和文約物・記号 (全角空白等)',
     nameEn: 'Japanese Symbols & Fullwidth Space',
@@ -318,6 +335,12 @@ export const UNICODE_CATEGORIES: CharCategory[] = [
     nameEn: 'Grade 6 Kanji',
     chars: ELEMENTARY_GRADE_KANJI.grade6,
   },
+  {
+    id: 'kyoiku',
+    name: '教育漢字 (1,026字)',
+    nameEn: 'Kyoiku Kanji (1,026 chars)',
+    chars: KYOIKU_KANJI_1026,
+  },
   // 常用漢字・JIS水準別漢字 (常用漢字 全2,136字 / 第1水準 全2,965字 / 第2水準 全3,390字 / 第3水準 全1,259字 / 第4水準 全2,436字)
   {
     id: 'jouyou',
@@ -354,6 +377,12 @@ export const UNICODE_CATEGORIES: CharCategory[] = [
     name: 'JIS第4水準 (2,436字 全字)',
     nameEn: 'JIS Level 4 Kanji (2,436 chars)',
     chars: JIS_LEVEL_4_KANJI,
+  },
+  {
+    id: 'compat_variants',
+    name: '実務異体字・CJK互換漢字 (141字)',
+    nameEn: 'Practical Variant & CJK Compatibility Ideographs',
+    charList: COMPAT_VARIANTS_LIST,
   },
   {
     id: 'halfwidth',

@@ -39,6 +39,7 @@ export interface BatchNormalizePersistedState {
    * does not accumulate.
    */
   appliedNormalizeByKey?: Record<string, AppliedNormalizeAmounts>;
+  persistedUpm?: number;
 }
 
 /** Rotation / slant / percentage-scale amounts already applied to one glyph. */

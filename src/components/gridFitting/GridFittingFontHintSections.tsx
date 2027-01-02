@@ -54,7 +54,7 @@ export const GridFittingPsHintSection: React.FC<HintSectionCommonProps> = ({
           type="checkbox"
           checked={psEnabled}
           onChange={(e) => onUpdateHintSettings({ psAutoHint: e.target.checked })}
-          className="w-4 h-4 accent-emerald-600 rounded"
+          className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded"
         />
       </label>
       <p className={`text-[10px] leading-relaxed ${themeClasses.textMuted}`}>
@@ -263,7 +263,7 @@ export const GridFittingTtHintSection: React.FC<HintSectionCommonProps> = ({
           type="checkbox"
           checked={ttEnabled}
           onChange={(e) => onUpdateHintSettings({ ttHint: e.target.checked })}
-          className="w-4 h-4 accent-emerald-600 rounded"
+          className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded"
         />
       </label>
 
@@ -275,7 +275,7 @@ export const GridFittingTtHintSection: React.FC<HintSectionCommonProps> = ({
           onChange={(e) =>
             onUpdateHintSettings({ ttGridSnapInstructions: e.target.checked })
           }
-          className="w-4 h-4 accent-emerald-600 rounded"
+          className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded"
         />
       </label>
 

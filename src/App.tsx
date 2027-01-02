@@ -365,8 +365,13 @@ function AppMain({
 
   // Grid & Guideline Settings (persisted to localStorage)
   const [gridSettings, setGridSettings] = useState<GridSettings>(loadPersistedGridSettings);
+  const skipNextGridSaveRef = useRef(false);
 
   useEffect(() => {
+    if (skipNextGridSaveRef.current) {
+      skipNextGridSaveRef.current = false;
+      return;
+    }
     try {
       setStorageItem(STORAGE_KEYS.GRID_SETTINGS, JSON.stringify(gridSettings));
     } catch {
@@ -382,12 +387,16 @@ function AppMain({
       }
       setGridSettings((prev) => {
         const next = loadPersistedGridSettings();
-        return shallowEqualSettingsRecord(
-          prev as unknown as Record<string, unknown>,
-          next as unknown as Record<string, unknown>
-        )
-          ? prev
-          : next;
+        if (
+          shallowEqualSettingsRecord(
+            prev as unknown as Record<string, unknown>,
+            next as unknown as Record<string, unknown>
+          )
+        ) {
+          return prev;
+        }
+        skipNextGridSaveRef.current = true;
+        return next;
       });
     };
     window.addEventListener('fcs_local_prefs_changed', handleGridSync);
@@ -561,8 +570,13 @@ function AppMain({
 
   // Glyph Overlay Comparison Settings
   const [overlaySettings, setOverlaySettings] = useState<GlyphOverlaySettings>(loadPersistedOverlaySettings);
+  const skipNextOverlaySaveRef = useRef(false);
 
   useEffect(() => {
+    if (skipNextOverlaySaveRef.current) {
+      skipNextOverlaySaveRef.current = false;
+      return;
+    }
     try {
       setStorageItem(STORAGE_KEYS.GLYPH_OVERLAY, JSON.stringify(overlaySettings));
     } catch {}
@@ -576,12 +590,16 @@ function AppMain({
       }
       setOverlaySettings((prev) => {
         const next = loadPersistedOverlaySettings();
-        return shallowEqualSettingsRecord(
-          prev as unknown as Record<string, unknown>,
-          next as unknown as Record<string, unknown>
-        )
-          ? prev
-          : next;
+        if (
+          shallowEqualSettingsRecord(
+            prev as unknown as Record<string, unknown>,
+            next as unknown as Record<string, unknown>
+          )
+        ) {
+          return prev;
+        }
+        skipNextOverlaySaveRef.current = true;
+        return next;
       });
     };
     window.addEventListener('fcs_local_prefs_changed', handleOverlaySync);
@@ -949,6 +967,7 @@ function AppMain({
         commitHistory={commitHistory}
         commitAtomicBatch={commitAtomicBatch}
         commitProjectHistory={commitProjectHistory}
+        onUpmScaled={handleUpmScaled}
         canUndo={canUndo}
         canRedo={canRedo}
         onUndo={handleUndo}
@@ -989,6 +1008,7 @@ function AppMain({
         onApplyHandwritingPreset={handleApplyHandwritingPreset}
         onOpenPenPresetsModal={openPenPresetsModal}
         theme={theme}
+        resolvedTheme={resolvedTheme}
         onToggleTheme={handleToggleTheme}
         onChangeTheme={changeTheme}
         onShowToast={showToast}
@@ -1014,7 +1034,7 @@ function AppMain({
             hasClipboard={hasClipboard}
             isOpen={showGridDrawer}
             onClose={handleCloseGridDrawer}
-            theme={theme}
+            theme={resolvedTheme}
             isOverlay={isGridOverlay}
             isPinned={isGridPinned}
             onTogglePin={handleToggleGridPin}
@@ -1057,7 +1077,7 @@ function AppMain({
             onQuickSaveGlyph={handleExportCurrentGlyphJson}
             onOpenExportModal={handleOpenExportModal}
             traceEnabled={traceSettings.enabled}
-            theme={theme}
+            theme={resolvedTheme}
             activePenPreset={activePenPreset}
             userPresets={penPresets}
             onApplyPreset={handleApplyPenPreset}
@@ -1198,7 +1218,7 @@ function AppMain({
                 currentContours={currentGlyph.contours || EMPTY_CONTOURS}
                 selectedChar={selectedChar}
                 allGlyphs={project.glyphs || {}}
-                theme={theme}
+                theme={resolvedTheme}
                 isOverlay={isRadicalsOverlay}
                 dockSide={preferences.swapSidebars ? 'left' : 'right'}
                 ascender={project.metadata?.ascender}
@@ -1237,7 +1257,7 @@ function AppMain({
               selectedUnicode={selectedUnicode}
               isOpen={showMetricsDrawer}
               onClose={handleCloseMetricsDrawer}
-              theme={theme}
+              theme={resolvedTheme}
               isOverlay={isMetricsOverlay}
               unitsPerEm={project.metadata?.unitsPerEm || 1000}
               onSelectPrevGlyph={handleSelectPrevGlyph}
@@ -1305,6 +1325,7 @@ function AppMain({
         selectedUnicode={selectedUnicode}
         onSelectGlyph={handleSelectGlyph}
         theme={theme}
+        resolvedTheme={resolvedTheme}
         themeClasses={themeClasses}
         isLight={isLight}
         changeTheme={changeTheme}
@@ -1359,10 +1380,10 @@ function AppMain({
       />
 
       {/* Floating Toast Notification System */}
-      <Toast toasts={toasts} onDismiss={dismissToast} theme={theme} />
+      <Toast toasts={toasts} onDismiss={dismissToast} theme={resolvedTheme} />
 
       {/* Offline Connectivity Status Indicator */}
-      <OfflineIndicator theme={theme} />
+      <OfflineIndicator theme={resolvedTheme} />
 
       {/* Service Worker update notice: a new version is ready, reload to use it */}
       {needRefresh && (
@@ -1425,7 +1446,7 @@ function AppContent() {
         <div className="flex flex-col items-center gap-3">
           <div
             className="w-8 h-8 border-3 rounded-full animate-spin"
-            style={{ borderColor: themeClasses.accentHex, borderTopColor: 'transparent' }}
+            style={{ borderColor: `var(--fcs-custom-accent, ${themeClasses.accentHex})`, borderTopColor: 'transparent' }}
           />
           <span className={`text-xs font-mono font-medium ${themeClasses.textMuted}`}>
             プロジェクトを読み込み中...

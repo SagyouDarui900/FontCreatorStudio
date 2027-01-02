@@ -1,6 +1,6 @@
-import type { FontProject } from '../../types';
+import type { FontProject, GlyphData } from '../../types';
 import { getContoursBoundingBox, hasContourIntersections } from '../path';
-import { clampUnitsPerEm } from './metrics';
+import { clampUnitsPerEm, computeGlyphSafeScale } from './metrics';
 
 export interface PreExportOutlineAuditResult {
   format: 'otf' | 'ttf';
@@ -33,7 +33,14 @@ export function auditPreExportOutlines(
     typeof scaleFactor === 'number' && Number.isFinite(scaleFactor) && scaleFactor > 0
       ? scaleFactor
       : 1.0;
-  const glyphList = Object.values(project.glyphs || {});
+  const primaryGlyphs = Object.values(project.glyphs || {});
+  const ivsGlyphs: GlyphData[] = Object.values(project.ivsVariants || {})
+    .map((v) => v?.glyph)
+    .filter((g): g is GlyphData => Boolean(g));
+  const internalGlyphs: GlyphData[] = Object.values(project.internalGlyphs || {}).filter(
+    (g): g is GlyphData => Boolean(g)
+  );
+  const glyphList: GlyphData[] = [...primaryGlyphs, ...ivsGlyphs, ...internalGlyphs];
   const stats = {
     emptyGlyphs: 0,
     openContourGlyphs: 0,
@@ -129,11 +136,15 @@ export function auditPreExportOutlines(
       if (zeroAreaSamples.length < 6) zeroAreaSamples.push(label);
     }
 
-    const scaledMinX = bbox.centerX + (bbox.minX - bbox.centerX) * effectiveScale;
-    const scaledMaxX = bbox.centerX + (bbox.maxX - bbox.centerX) * effectiveScale;
+    const safeScale =
+      bbox.width > 0 && bbox.height > 0
+        ? computeGlyphSafeScale(bbox, upm, effectiveScale)
+        : effectiveScale;
+    const scaledMinX = bbox.centerX + (bbox.minX - bbox.centerX) * safeScale;
+    const scaledMaxX = bbox.centerX + (bbox.maxX - bbox.centerX) * safeScale;
     const anchorY = Math.round(upm * 0.45);
-    const scaledMinY = anchorY + (bbox.minY - anchorY) * effectiveScale;
-    const scaledMaxY = anchorY + (bbox.maxY - anchorY) * effectiveScale;
+    const scaledMinY = anchorY + (bbox.minY - anchorY) * safeScale;
+    const scaledMaxY = anchorY + (bbox.maxY - anchorY) * safeScale;
 
     if (
       scaledMinX < -upm * 0.35 ||

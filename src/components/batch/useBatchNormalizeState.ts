@@ -98,7 +98,9 @@ export function useBatchNormalizeState({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   const wasOpenRef = useRef<boolean>(false);
-  const lastSyncedUpmRef = useRef<number>(upm);
+  const lastSyncedUpmRef = useRef<number>(
+    persistedState?.persistedUpm && persistedState.persistedUpm > 0 ? persistedState.persistedUpm : upm
+  );
   const lastSelectedUnicodeRef = useRef<number>(selectedUnicode);
 
   useEffect(() => {
@@ -130,6 +132,7 @@ export function useBatchNormalizeState({
       roughenAmount,
       roughenSeed,
       appliedNormalizeByKey,
+      persistedUpm: upm,
     });
   }, [
     onPersistedStateChange,
@@ -160,6 +163,7 @@ export function useBatchNormalizeState({
     roughenAmount,
     roughenSeed,
     appliedNormalizeByKey,
+    upm,
   ]);
 
   useEffect(() => {
@@ -174,13 +178,17 @@ export function useBatchNormalizeState({
     }
     if (lastSyncedUpmRef.current !== upm) {
       const prevUpm = lastSyncedUpmRef.current;
+      const ratio = prevUpm > 0 ? upm / prevUpm : 1;
       if (sizePreset !== 'custom') {
         const dims = getPresetDimensions(sizePreset, upm);
         setTargetWidth(dims.width);
         setTargetHeight(dims.height);
         setAdvanceWidth(dims.advanceWidth);
+        if (prevUpm > 0 && prevUpm !== upm) {
+          setOffsetX((prev) => Math.round(prev * ratio));
+          setOffsetY((prev) => Math.round(prev * ratio));
+        }
       } else if (prevUpm > 0 && prevUpm !== upm) {
-        const ratio = upm / prevUpm;
         setTargetWidth((prev) => Math.max(10, Math.round(prev * ratio)));
         setTargetHeight((prev) => Math.max(10, Math.round(prev * ratio)));
         setAdvanceWidth((prev) => Math.max(1, Math.round(prev * ratio)));
@@ -286,11 +294,32 @@ export function useBatchNormalizeState({
   const lockedTargetCount =
     targetGlyphs.length - unlockedTargetGlyphs.length + (targetIvsEntries.length - unlockedTargetIvs.length);
 
-  // Preview sample glyph (supports IVS variant preview when selected)
-  const previewIvsVariant = useMemo(
-    () => (previewIvsKey && project.ivsVariants?.[previewIvsKey]) || null,
-    [previewIvsKey, project.ivsVariants]
-  );
+  // Clear previewIvsKey when it falls out of the active scope or pixel filter
+  useEffect(() => {
+    if (!previewIvsKey) return;
+    const variant = project.ivsVariants?.[previewIvsKey];
+    if (
+      !variant?.glyph ||
+      !isUnicodeInScope(variant.baseUnicode) ||
+      (!includePixelGlyphs && isPixelOnlyGlyph(variant.glyph))
+    ) {
+      setPreviewIvsKey(null);
+    }
+  }, [previewIvsKey, project.ivsVariants, isUnicodeInScope, includePixelGlyphs]);
+
+  // Preview sample glyph (supports IVS variant preview when selected and in scope)
+  const previewIvsVariant = useMemo(() => {
+    if (!previewIvsKey) return null;
+    const variant = project.ivsVariants?.[previewIvsKey];
+    if (
+      !variant?.glyph ||
+      !isUnicodeInScope(variant.baseUnicode) ||
+      (!includePixelGlyphs && isPixelOnlyGlyph(variant.glyph))
+    ) {
+      return null;
+    }
+    return variant;
+  }, [previewIvsKey, project.ivsVariants, isUnicodeInScope, includePixelGlyphs]);
 
   const previewGlyph = useMemo(() => {
     if (

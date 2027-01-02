@@ -1,6 +1,7 @@
 import React from 'react';
 import { contoursToSvgPath } from '../../utils/path';
 import type { FontProject } from '../../types';
+import { getThemeClasses, type ThemeClasses } from '../../utils/theme';
 import {
   RadicalLeftSidebar,
   RadicalRightSidebar,
@@ -16,6 +17,7 @@ type RadicalStudioControllerResult = ReturnType<typeof useRadicalStudioControlle
 
 export interface RadicalStudioWorkspaceProps {
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   project: FontProject;
   selectedChar: string;
   selectedUnicode: number;
@@ -24,11 +26,13 @@ export interface RadicalStudioWorkspaceProps {
 
 export const RadicalStudioWorkspace: React.FC<RadicalStudioWorkspaceProps> = ({
   isLight,
+  themeClasses: propThemeClasses,
   project,
   selectedChar,
   selectedUnicode,
   controller,
 }) => {
+  const themeClasses = propThemeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
   const {
     studioState: s,
     canvasState: c,
@@ -97,6 +101,7 @@ export const RadicalStudioWorkspace: React.FC<RadicalStudioWorkspaceProps> = ({
             <div className="hidden md:flex flex-col shrink-0">
               <RadicalTopRibbon
                 isLight={isLight}
+                themeClasses={themeClasses}
                 selectedChar={selectedChar}
                 activePart={s.activePart}
                 handleQuickInsertPlacement={op.handleQuickInsertPlacement}
@@ -113,6 +118,7 @@ export const RadicalStudioWorkspace: React.FC<RadicalStudioWorkspaceProps> = ({
             showShapeMenu={c.showShapeMenu}
             setShowShapeMenu={c.setShowShapeMenu}
             isLight={isLight}
+            themeClasses={themeClasses}
             isAutoUnionMode={s.isAutoUnionMode}
             setIsAutoUnionMode={s.setIsAutoUnionMode}
             notify={s.notify}
@@ -159,6 +165,7 @@ export const RadicalStudioWorkspace: React.FC<RadicalStudioWorkspaceProps> = ({
               <RadicalToolSettingsBar
                 toolMode={s.toolMode}
                 isLight={isLight}
+                themeClasses={themeClasses}
                 brushStyle={s.brushStyle}
                 setBrushStyle={s.setBrushStyle}
                 isAutoUnionMode={s.isAutoUnionMode}

@@ -64,11 +64,21 @@ export function ingestBrushStrokeEvents({
       subPos = nextAnchor;
     }
 
-    // Remove 1px staircase noise for mouse and finger touch when stabilizer is off
-    if (stabilizerRadius <= 0 && (ev.pointerType === 'mouse' || ev.pointerType === 'touch') && lastP) {
+    // Remove 1px staircase noise for mouse and finger touch when stabilizer is off,
+    // using a time-constant EMA (equivalent to 0.75/0.25 at 60Hz) and keeping final
+    // pointerup endpoints un-pulled so strokes terminate right where released.
+    if (
+      stabilizerRadius <= 0 &&
+      !ev.isFinal &&
+      (ev.pointerType === 'mouse' || ev.pointerType === 'touch') &&
+      lastP
+    ) {
+      const prevTime = typeof lastP.time === 'number' ? lastP.time : ev.timeStamp - 16.67;
+      const dt = Math.max(2, Math.min(40, ev.timeStamp - prevTime));
+      const alpha = 1 - Math.pow(0.25, dt / 16.67);
       subPos = {
-        x: subPos.x * 0.75 + lastP.x * 0.25,
-        y: subPos.y * 0.75 + lastP.y * 0.25,
+        x: lastP.x + (subPos.x - lastP.x) * alpha,
+        y: lastP.y + (subPos.y - lastP.y) * alpha,
       };
     }
 

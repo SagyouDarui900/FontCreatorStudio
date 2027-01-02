@@ -16,6 +16,7 @@ import {
   Minus,
 } from 'lucide-react';
 import { ToolMode, ShapeType } from '../../types';
+import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 import { isShapeToolMode } from '../../utils/path';
 
 export interface RadicalShapeOption {
@@ -56,6 +57,7 @@ interface RadicalShapeToolButtonProps {
   showShapeMenu: boolean;
   setShowShapeMenu: React.Dispatch<React.SetStateAction<boolean>>;
   isLight: boolean;
+  themeClasses?: ThemeClasses;
 }
 
 export const RadicalShapeToolButton: React.FC<RadicalShapeToolButtonProps> = ({
@@ -66,7 +68,9 @@ export const RadicalShapeToolButton: React.FC<RadicalShapeToolButtonProps> = ({
   showShapeMenu,
   setShowShapeMenu,
   isLight,
+  themeClasses,
 }) => {
+  const tc = themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
   const activeShapeOption =
     RADICAL_SHAPE_OPTIONS.find((opt) => opt.id === activeShapeType) ?? RADICAL_SHAPE_OPTIONS[0];
 
@@ -75,12 +79,8 @@ export const RadicalShapeToolButton: React.FC<RadicalShapeToolButtonProps> = ({
       <div
         className={`flex items-center rounded text-xs font-semibold border transition-colors ${
           isShapeToolMode(toolMode)
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900 '
-              : 'bg-emerald-600 text-white border-emerald-700 '
-            : isLight
-            ? 'bg-[var(--fcs-surface-card)] border-stone-200 hover:bg-emerald-50 text-stone-700'
-            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+            ? `${tc.activeTool} ${tc.accentBorder}`
+            : `bg-[var(--fcs-surface-card)] ${tc.border} ${tc.textPrimary} ${tc.activeToolHover}`
         }`}
       >
         <button
@@ -108,10 +108,8 @@ export const RadicalShapeToolButton: React.FC<RadicalShapeToolButtonProps> = ({
       {/* Dropdown Menu for Shapes */}
       {showShapeMenu && (
         <div
-          className={`absolute top-full left-0 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-4 sm:grid-cols-5 gap-1 max-sm:hidden ${
-            isLight
-              ? 'bg-[var(--fcs-surface-card)] border-stone-300 '
-              : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] '
+          className={`absolute top-full left-0 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-4 sm:grid-cols-5 gap-1 max-sm:hidden ${tc.border} ${
+            isLight ? 'bg-[var(--fcs-surface-card)]' : 'bg-[var(--fcs-surface)]'
           }`}
         >
           {RADICAL_SHAPE_OPTIONS.map((s) => (
@@ -125,10 +123,8 @@ export const RadicalShapeToolButton: React.FC<RadicalShapeToolButtonProps> = ({
               }}
               className={`p-1.5 rounded flex items-center justify-center transition-colors ${
                 toolMode === s.id
-                  ? 'bg-emerald-800 text-white '
-                  : isLight
-                  ? 'hover:bg-emerald-100 text-stone-700'
-                  : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+                  ? tc.activeTool
+                  : `${tc.textPrimary} ${tc.activeToolHover}`
               }`}
               title={s.label}
             >
@@ -147,6 +143,7 @@ interface RadicalMobileShapeMenuProps {
   setActiveShapeType: (type: ShapeType) => void;
   setShowShapeMenu: React.Dispatch<React.SetStateAction<boolean>>;
   isLight: boolean;
+  themeClasses?: ThemeClasses;
 }
 
 export const RadicalMobileShapeMenu: React.FC<RadicalMobileShapeMenuProps> = ({
@@ -155,35 +152,35 @@ export const RadicalMobileShapeMenu: React.FC<RadicalMobileShapeMenuProps> = ({
   setActiveShapeType,
   setShowShapeMenu,
   isLight,
-}) => (
-  <div
-    className={`absolute top-full left-2 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-5 gap-1 sm:hidden ${
-      isLight
-        ? 'bg-[var(--fcs-surface-card)] border-stone-300 '
-        : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] '
-    }`}
-  >
-    {RADICAL_SHAPE_OPTIONS.map((s) => (
-      <button
-        type="button"
-        key={s.id}
-        onClick={(e) => {
-          e.stopPropagation();
-          setActiveShapeType(s.id);
-          setToolMode(s.id);
-          setShowShapeMenu(false);
-        }}
-        className={`p-1.5 rounded flex items-center justify-center transition-colors ${
-          toolMode === s.id
-            ? 'bg-emerald-800 text-white '
-            : isLight
-            ? 'hover:bg-emerald-100 text-stone-700'
-            : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
-        }`}
-        title={s.label}
-      >
-        {s.icon}
-      </button>
-    ))}
-  </div>
-);
+  themeClasses,
+}) => {
+  const tc = themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
+  return (
+    <div
+      className={`absolute top-full left-2 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-5 gap-1 sm:hidden ${tc.border} ${
+        isLight ? 'bg-[var(--fcs-surface-card)]' : 'bg-[var(--fcs-surface)]'
+      }`}
+    >
+      {RADICAL_SHAPE_OPTIONS.map((s) => (
+        <button
+          type="button"
+          key={s.id}
+          onClick={(e) => {
+            e.stopPropagation();
+            setActiveShapeType(s.id);
+            setToolMode(s.id);
+            setShowShapeMenu(false);
+          }}
+          className={`p-1.5 rounded flex items-center justify-center transition-colors ${
+            toolMode === s.id
+              ? tc.activeTool
+              : `${tc.textPrimary} ${tc.activeToolHover}`
+          }`}
+          title={s.label}
+        >
+          {s.icon}
+        </button>
+      ))}
+    </div>
+  );
+};

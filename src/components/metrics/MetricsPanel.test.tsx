@@ -1088,5 +1088,170 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
 
     act(() => root.unmount());
   });
-});
 
+  it('disables advance/LSB/auto-space/transform/clear controls and ignores ArrowUp/Down when glyph is locked', () => {
+    const onChangeAdvanceWidth = vi.fn();
+    const onChangeLsb = vi.fn();
+    const onChangeContours = vi.fn();
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <MetricsPanel
+          advanceWidth={600}
+          lsb={50}
+          onChangeAdvanceWidth={onChangeAdvanceWidth}
+          onChangeLsb={onChangeLsb}
+          contours={[makeRectContour('c1', 50, 100, 550, 800)]}
+          onChangeContours={onChangeContours}
+          onCommitHistory={vi.fn()}
+          selectedChar="A"
+          selectedUnicode={65}
+          isGlyphLocked={true}
+          theme="light"
+        />
+      );
+    });
+
+    const advInput = container.querySelector('input[aria-label="送り幅 (Advance)"]') as HTMLInputElement;
+    const lsbInput = container.querySelector('input[aria-label="左余白 (LSB)"]') as HTMLInputElement;
+    act(() => {
+      advInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      lsbInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    expect(onChangeAdvanceWidth).not.toHaveBeenCalled();
+    expect(onChangeLsb).not.toHaveBeenCalled();
+
+    const autoSpaceHeader = Array.from(container.querySelectorAll('span')).find((el) =>
+      el.textContent?.includes('オートスペーシング (自動余白)')
+    ) as HTMLSpanElement;
+    act(() => {
+      autoSpaceHeader.click();
+    });
+
+    const stepMinus50 = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '-50') as HTMLButtonElement;
+    const preset80 = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '80px') as HTMLButtonElement;
+    const autoSpaceBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('オートスペーシング適用')
+    ) as HTMLButtonElement;
+    const flipBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('左右反転')
+    ) as HTMLButtonElement;
+    const clearBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('字形を全消去')
+    ) as HTMLButtonElement;
+
+    expect(stepMinus50.disabled).toBe(true);
+    expect(preset80.disabled).toBe(true);
+    expect(autoSpaceBtn.disabled).toBe(true);
+    expect(flipBtn.disabled).toBe(true);
+    expect(clearBtn.disabled).toBe(true);
+
+    act(() => root.unmount());
+  });
+
+  it('resets clear confirmation state when switching selectedUnicode', () => {
+    const root = createRoot(container);
+    const baseProps = {
+      advanceWidth: 1000,
+      lsb: 50,
+      onChangeAdvanceWidth: vi.fn(),
+      onChangeLsb: vi.fn(),
+      contours: [makeRectContour('c1', 50, 100, 550, 800)],
+      onChangeContours: vi.fn(),
+      onCommitHistory: vi.fn(),
+      theme: 'light' as const,
+    };
+
+    act(() => {
+      root.render(<MetricsPanel {...baseProps} selectedChar="A" selectedUnicode={65} />);
+    });
+
+    const clearBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('字形を全消去')
+    ) as HTMLButtonElement;
+    act(() => {
+      clearBtn.click();
+    });
+    expect(container.textContent).toContain('本当に全消去する');
+
+    act(() => {
+      root.render(<MetricsPanel {...baseProps} selectedChar="B" selectedUnicode={66} />);
+    });
+    expect(container.textContent).not.toContain('本当に全消去する');
+    expect(container.textContent).toContain('字形を全消去');
+
+    act(() => root.unmount());
+  });
+
+  it('flushes debounced note edits to the original glyph callback on glyph switch', () => {
+    vi.useFakeTimers();
+    try {
+      const onMetaA = vi.fn();
+      const onMetaB = vi.fn();
+      const root = createRoot(container);
+
+      act(() => {
+        root.render(
+          <MetricsPanel
+            advanceWidth={1000}
+            lsb={50}
+            onChangeAdvanceWidth={vi.fn()}
+            onChangeLsb={vi.fn()}
+            contours={[makeRectContour('c1', 50, 100, 550, 800)]}
+            onChangeContours={vi.fn()}
+            onCommitHistory={vi.fn()}
+            selectedChar="A"
+            selectedUnicode={65}
+            notes=""
+            onChangeGlyphMeta={onMetaA}
+            theme="light"
+          />
+        );
+      });
+
+      const memoToggle = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.trim() === 'メモ'
+      ) as HTMLButtonElement;
+      act(() => {
+        memoToggle.click();
+      });
+
+      const textarea = container.querySelector('textarea[aria-label="グリフ制作メモ"]') as HTMLTextAreaElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      act(() => {
+        textarea.focus();
+        setter.call(textarea, 'Aの調整メモ');
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      // Switch to glyph B before 300ms debounce fires
+      act(() => {
+        root.render(
+          <MetricsPanel
+            advanceWidth={1000}
+            lsb={50}
+            onChangeAdvanceWidth={vi.fn()}
+            onChangeLsb={vi.fn()}
+            contours={[makeRectContour('c2', 50, 100, 550, 800)]}
+            onChangeContours={vi.fn()}
+            onCommitHistory={vi.fn()}
+            selectedChar="B"
+            selectedUnicode={66}
+            notes=""
+            onChangeGlyphMeta={onMetaB}
+            theme="light"
+          />
+        );
+      });
+
+      expect(onMetaA).toHaveBeenCalledTimes(1);
+      expect(onMetaA).toHaveBeenCalledWith({ notes: 'Aの調整メモ' });
+      expect(onMetaB).not.toHaveBeenCalled();
+
+      act(() => root.unmount());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

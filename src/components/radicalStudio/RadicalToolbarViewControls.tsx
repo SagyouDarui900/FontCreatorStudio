@@ -9,11 +9,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CustomPart, PathContour } from '../../types';
+import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 import { RADICAL_MAX_ZOOM, RADICAL_MIN_ZOOM } from './useRadicalCanvas';
 import { RadicalWatermarkToolbarGroup } from './RadicalWatermarkControls';
 
 export interface RadicalToolbarViewControlsProps {
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   zoom: number;
   setZoom: React.Dispatch<React.SetStateAction<number>>;
   handleZoomStep?: (factor: number) => void;
@@ -49,6 +51,7 @@ export interface RadicalToolbarViewControlsProps {
 
 export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProps> = ({
   isLight,
+  themeClasses,
   zoom,
   setZoom,
   handleZoomStep,
@@ -81,24 +84,26 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
   handleClearCanvas,
   activePart,
 }) => {
+  const tc = themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
+  const iconBtnClass = `p-1.5 rounded text-xs transition-colors ${tc.textPrimary} ${tc.activeToolHover}`;
+  const inactiveGuideClass = `bg-[var(--fcs-surface-card)] ${tc.border} ${tc.textMuted} ${tc.activeToolHover}`;
+
   return (
     <div className="flex items-center space-x-0.5 sm:space-x-1 shrink-0 ml-auto">
       {/* Zoom Controls */}
-      <div className="flex items-center space-x-0.5 border-r pr-1 mr-0.5 border-stone-300 dark:border-stone-700 shrink-0">
+      <div className={`flex items-center space-x-0.5 border-r pr-1 mr-0.5 ${tc.border} shrink-0`}>
         <button
           onClick={() =>
             handleZoomStep
               ? handleZoomStep(0.8)
               : setZoom((z) => Math.max(RADICAL_MIN_ZOOM, Number((z * 0.8).toFixed(2))))
           }
-          className={`p-1.5 rounded text-xs transition-colors ${
-            isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
-          }`}
+          className={iconBtnClass}
           title="縮小"
         >
           <ZoomOut className="w-3.5 h-3.5" />
         </button>
-        <span className="text-[10.5px] font-mono font-bold px-1 min-w-[36px] text-center text-stone-600 dark:text-stone-300">
+        <span className={`text-[10.5px] font-mono font-bold px-1 min-w-[36px] text-center ${tc.textMuted}`}>
           {Math.round(zoom * 100)}%
         </span>
         <button
@@ -107,18 +112,14 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
               ? handleZoomStep(1.25)
               : setZoom((z) => Math.min(RADICAL_MAX_ZOOM, Number((z * 1.25).toFixed(2))))
           }
-          className={`p-1.5 rounded text-xs transition-colors ${
-            isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
-          }`}
+          className={iconBtnClass}
           title="拡大"
         >
           <ZoomIn className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={resetView}
-          className={`p-1.5 rounded text-xs transition-colors ${
-            isLight ? 'hover:bg-emerald-100 text-stone-600' : 'hover:bg-[var(--fcs-surface-hover)] text-stone-300'
-          }`}
+          className={`p-1.5 rounded text-xs transition-colors ${tc.textMuted} ${tc.activeToolHover}`}
           title="全体表示 (フィット)"
         >
           <Maximize2 className="w-3.5 h-3.5" />
@@ -131,9 +132,7 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
         disabled={undoStack.length === 0}
         className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
           undoStack.length > 0
-            ? isLight
-              ? 'hover:bg-emerald-100 text-stone-700'
-              : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+            ? `${tc.textPrimary} ${tc.activeToolHover}`
             : 'opacity-30 cursor-not-allowed'
         }`}
         title="元に戻す (Undo)"
@@ -145,9 +144,7 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
         disabled={redoStack.length === 0}
         className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
           redoStack.length > 0
-            ? isLight
-              ? 'hover:bg-emerald-100 text-stone-700'
-              : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+            ? `${tc.textPrimary} ${tc.activeToolHover}`
             : 'opacity-30 cursor-not-allowed'
         }`}
         title="やり直し (Redo)"
@@ -155,19 +152,13 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
         <Redo2 className="w-3.5 h-3.5" />
       </button>
 
-      <div className="w-[1px] h-4 bg-stone-300 dark:bg-stone-700 mx-0.5 shrink-0" />
+      <div className={`w-[1px] h-4 border-l ${tc.border} mx-0.5 shrink-0`} />
 
       {/* Guides Toggles */}
       <button
         onClick={() => setShowKanjiGuides(!showKanjiGuides)}
         className={`p-1 px-1.5 sm:px-2 rounded text-[11px] font-bold border transition-colors shrink-0 ${
-          showKanjiGuides
-            ? isLight
-              ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
-              : 'bg-emerald-950 border-emerald-600 text-emerald-300'
-            : isLight
-            ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
-            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
+          showKanjiGuides ? tc.accentBadge : inactiveGuideClass
         }`}
         title="偏旁分割・配置ガイド線の表示切替"
       >
@@ -177,13 +168,7 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
       <button
         onClick={() => setIsWireframeMode(!isWireframeMode)}
         className={`p-1 px-1.5 sm:px-2 rounded text-[11px] font-bold border transition-colors shrink-0 ${
-          isWireframeMode
-            ? isLight
-              ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
-              : 'bg-emerald-950 border-emerald-600 text-emerald-300'
-            : isLight
-            ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
-            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
+          isWireframeMode ? tc.accentBadge : inactiveGuideClass
         }`}
         title="パス輪郭のみ表示（ワイヤーフレーム表示 / 塗りつぶし切替）"
       >
@@ -193,13 +178,7 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
       <button
         onClick={() => setShowNineBoxes(!showNineBoxes)}
         className={`p-1 px-1.5 sm:px-2 rounded text-[11px] font-bold border transition-colors shrink-0 ${
-          showNineBoxes
-            ? isLight
-              ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
-              : 'bg-emerald-950 border-emerald-600 text-emerald-300'
-            : isLight
-            ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
-            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
+          showNineBoxes ? tc.accentBadge : inactiveGuideClass
         }`}
         title="九宮格 (3×3) ガイドの表示切替"
       >
@@ -214,9 +193,7 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
             ? isLight
               ? 'bg-cyan-100 border-cyan-400 text-cyan-950'
               : 'bg-cyan-950 border-cyan-600 text-cyan-200'
-            : isLight
-            ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
-            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
+            : inactiveGuideClass
         }`}
         title="ガイド線・グリッド交点への磁気自動スナップ吸着 (ON/OFF)"
       >
@@ -227,6 +204,7 @@ export const RadicalToolbarViewControls: React.FC<RadicalToolbarViewControlsProp
       {/* Target Character Watermark Guide & Related Kanji Picker */}
       <RadicalWatermarkToolbarGroup
         isLight={isLight}
+        themeClasses={tc}
         showWatermark={showWatermark}
         setShowWatermark={setShowWatermark}
         watermarkChar={watermarkChar}

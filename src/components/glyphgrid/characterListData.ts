@@ -2,7 +2,12 @@ import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
 import { JINMEIYO_KANJI_864 } from '../../data/jinmeiyoKanji';
 import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
-import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
+import {
+  ELEMENTARY_GRADE_KANJI,
+  KYOIKU_KANJI_1026,
+  UNICODE_CATEGORIES,
+  getCategoryCharList,
+} from '../../data/unicodeTables';
 import { matchesKanjiDictionaryQuery } from '../../data/kanjiDictionary';
 import {
   JIS_AJ1_DUAL_VARIANTS,
@@ -43,11 +48,19 @@ export type CharacterListGroupId =
   | 'katakana'
   | 'alphabet'
   | 'fullwidth_alnum'
+  | 'latin_extended'
   | 'ascii_symbols'
   | 'symbols'
   | 'symbols_2'
   | 'symbols_3'
   | 'symbols_4'
+  | 'kyoiku'
+  | 'grade1'
+  | 'grade2'
+  | 'grade3'
+  | 'grade4'
+  | 'grade5'
+  | 'grade6'
   | 'joyo'
   | 'jinmeiyo'
   | 'jis_1'
@@ -59,6 +72,7 @@ export type CharacterListGroupId =
   | 'vertical_forms'
   | 'ligature_forms'
   | 'hentaigana'
+  | 'compat_variants'
   | 'gaiji';
 
 export const CHARACTER_LIST_GROUPS: {
@@ -72,12 +86,20 @@ export const CHARACTER_LIST_GROUPS: {
   { id: 'katakana', label: 'カタカナ', hint: '90字', section: 'basic' },
   { id: 'alphabet', label: 'アルファベット', hint: 'A-Z a-z 0-9', section: 'basic' },
   { id: 'fullwidth_alnum', label: '全角英数字', hint: '62字', section: 'basic' },
+  { id: 'latin_extended', label: '拡張ラテン', hint: '欧文アクセント 190字', section: 'basic' },
   { id: 'ascii_symbols', label: '半角記号', hint: '33字', section: 'basic' },
   { id: 'symbols', label: '記号1', hint: '和文約物・基本記号 85字', section: 'basic' },
   { id: 'symbols_2', label: '記号2', hint: '拡張約物・数学・矢印・単位・図形 506字', section: 'basic' },
   { id: 'symbols_3', label: '記号3', hint: '囲み文字・ローマ数字・ギリシャ・キリル 459字', section: 'basic' },
   { id: 'symbols_4', label: '記号4', hint: '罫線・ブロック・分数・上付き下付き 140字', section: 'basic' },
   // 漢字
+  { id: 'kyoiku', label: '教育漢字', hint: '小1〜小6 1,026字', section: 'kanji' },
+  { id: 'grade1', label: '小1', hint: '80字', section: 'kanji' },
+  { id: 'grade2', label: '小2', hint: '160字', section: 'kanji' },
+  { id: 'grade3', label: '小3', hint: '200字', section: 'kanji' },
+  { id: 'grade4', label: '小4', hint: '202字', section: 'kanji' },
+  { id: 'grade5', label: '小5', hint: '193字', section: 'kanji' },
+  { id: 'grade6', label: '小6', hint: '191字', section: 'kanji' },
   { id: 'joyo', label: '漢字（常用）', hint: '2,136字', section: 'kanji' },
   { id: 'jinmeiyo', label: '人名用漢字', hint: '864字', section: 'kanji' },
   { id: 'jis_1', label: 'JIS第1水準', hint: '2,965字', section: 'kanji' },
@@ -90,6 +112,7 @@ export const CHARACTER_LIST_GROUPS: {
   { id: 'vertical_forms', label: '縦書き用約物', hint: 'vert/vrt2 27字', section: 'extended' },
   { id: 'ligature_forms', label: '合字', hint: 'liga/dlig 6字', section: 'extended' },
   { id: 'hentaigana', label: '変体仮名', hint: '古典かな 290字', section: 'extended' },
+  { id: 'compat_variants', label: '実務異体字', hint: '人名・互換漢字 141字', section: 'extended' },
   { id: 'gaiji', label: '外字', hint: '私用領域 64字', section: 'extended' },
 ];
 
@@ -120,6 +143,8 @@ export function getCharacterListChars(
       return categoryChars('basic_latin_alnum');
     case 'fullwidth_alnum':
       return categoryChars('fullwidth_alnum');
+    case 'latin_extended':
+      return categoryChars('latin_extended');
     case 'ascii_symbols':
       return categoryChars('ascii_symbols');
     case 'symbols':
@@ -130,6 +155,21 @@ export function getCharacterListChars(
       return categoryChars('symbols_3');
     case 'symbols_4':
       return categoryChars('symbols_4');
+    case 'kyoiku':
+      return KYOIKU_KANJI_1026.map((char) => ({
+        char,
+        code: char.codePointAt(0) || 0,
+      }));
+    case 'grade1':
+    case 'grade2':
+    case 'grade3':
+    case 'grade4':
+    case 'grade5':
+    case 'grade6':
+      return ELEMENTARY_GRADE_KANJI[groupId].map((char) => ({
+        char,
+        code: char.codePointAt(0) || 0,
+      }));
     case 'joyo':
       return JOUYOU_KANJI_2136.map((char) => ({
         char,
@@ -162,6 +202,8 @@ export function getCharacterListChars(
       return categoryChars('ligature_forms');
     case 'hentaigana':
       return cachedHentaiganaItems ?? [];
+    case 'compat_variants':
+      return categoryChars('compat_variants');
     case 'gaiji':
       return categoryChars('gaiji');
     case 'radical':

@@ -87,6 +87,8 @@ export interface HheaMetrics {
   minRightSideBearing: number;
   xMaxExtent: number;
   numberOfHMetrics: number;
+  caretSlopeRise?: number;
+  caretSlopeRun?: number;
 }
 
 /** Hiragana, katakana and halfwidth katakana (the `pkna` glyph set). */

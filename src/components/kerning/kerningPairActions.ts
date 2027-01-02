@@ -12,6 +12,7 @@ import {
   findPairKeyInMap,
   formatKerningPairKey,
   formatPairKeyDisplay,
+  stripMatchingKerningPairKeys,
 } from './kerningModalHelpers';
 
 type NotifyFn = (msg: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -69,16 +70,16 @@ export function updateKerningPairValueAction({
     commitKerningHistory();
   }
   updateProject((prev) => {
+    const next = { ...(prev.kerning || {}) };
+    stripMatchingKerningPairKeys(next, leftCode, rightCode);
+    next[targetKey] = val;
     const nextCustomPairs = syncCustomKerningPairAmounts(
       prev.openTypeFeatures?.customKerningPairs,
       new Map([[codePairKey(leftCode, rightCode), val]])
     );
     return {
       ...prev,
-      kerning: {
-        ...(prev.kerning || {}),
-        [targetKey]: val,
-      },
+      kerning: next,
       ...(nextCustomPairs && prev.openTypeFeatures
         ? {
             openTypeFeatures: {
@@ -147,16 +148,16 @@ export function addCustomKerningPairAction({
   const pairKey = existingKey || formatKerningPairKey(leftChar, rightChar);
   commitKerningHistory();
   updateProject((prev) => {
+    const next = { ...(prev.kerning || {}) };
+    stripMatchingKerningPairKeys(next, leftCode, rightCode);
+    next[pairKey] = safeVal;
     const nextCustomPairs = syncCustomKerningPairAmounts(
       prev.openTypeFeatures?.customKerningPairs,
       new Map([[codePairKey(leftCode, rightCode), safeVal]])
     );
     return {
       ...prev,
-      kerning: {
-        ...(prev.kerning || {}),
-        [pairKey]: safeVal,
-      },
+      kerning: next,
       ...(nextCustomPairs && prev.openTypeFeatures
         ? {
             openTypeFeatures: {
@@ -199,6 +200,9 @@ export function removeKerningPairAction({
   updateProject((prev) => {
     const next = { ...(prev.kerning || {}) };
     if (!isCustomOnly) {
+      if (left !== null && right !== null) {
+        stripMatchingKerningPairKeys(next, left, right);
+      }
       delete next[key];
     }
     const nextCustomPairs =
@@ -298,16 +302,18 @@ export function runAutoKernAllPairsAction({
 
   commitKerningHistory();
   updateProject((prev) => {
+    const next = { ...(prev.kerning || {}) };
+    for (const removedKey of result.removedAliasKeys || []) {
+      delete next[removedKey];
+    }
+    Object.assign(next, result.kerningPatch);
     const nextCustomPairs = syncCustomKerningPairAmounts(
       prev.openTypeFeatures?.customKerningPairs,
       result.writtenValues
     );
     return {
       ...prev,
-      kerning: {
-        ...(prev.kerning || {}),
-        ...result.kerningPatch,
-      },
+      kerning: next,
       ...(nextCustomPairs && prev.openTypeFeatures
         ? {
             openTypeFeatures: {
@@ -356,6 +362,7 @@ export function applySelectedScanCandidatesAction({
     const next = { ...(prev.kerning || {}) };
     const writtenValues = new Map<string, number>();
     for (const cand of chosen) {
+      stripMatchingKerningPairKeys(next, cand.leftCode, cand.rightCode);
       next[cand.pairKey] = cand.suggestedKern;
       writtenValues.set(codePairKey(cand.leftCode, cand.rightCode), cand.suggestedKern);
     }

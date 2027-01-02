@@ -360,7 +360,13 @@ function adjustSingleGlyphSidebearing<T extends GlyphData>(
         advanceWidth: newAdvance,
         lsb: newLsb,
         contours: newContours,
-        ...(contoursShifted && glyph.componentRefs ? { componentRefs: undefined } : {}),
+        ...(contoursShifted
+          ? {
+              componentRefs: undefined,
+              pixelData: undefined,
+              vectorContoursBackup: undefined,
+            }
+          : {}),
         modified: true,
       }
     : {

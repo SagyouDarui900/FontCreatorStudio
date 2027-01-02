@@ -469,6 +469,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
                         <button
                           key={`${item.number}-${alt}-${altIdx}`}
                           type="button"
+                          disabled={isExtracting}
                           onClick={(e) => {
                             e.stopPropagation();
                             insertRadicalChar(alt, item.number, `${item.name}変形`, item.category);

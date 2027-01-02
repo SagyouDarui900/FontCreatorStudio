@@ -50,8 +50,12 @@ export function updateProjectGlyphLsb(
     ...existing,
     lsb: roundedLsb,
     contours: nextContours,
-    ...(nextContours !== existing.contours && existing.componentRefs
-      ? { componentRefs: undefined }
+    ...(nextContours !== existing.contours
+      ? {
+          componentRefs: undefined,
+          pixelData: undefined,
+          vectorContoursBackup: undefined,
+        }
       : {}),
   });
 }
@@ -104,7 +108,9 @@ export function updateProjectGlyphTranslate(
     ...existing,
     contours: nextContours,
     lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
-    ...(existing.componentRefs ? { componentRefs: undefined } : {}),
+    componentRefs: undefined,
+    pixelData: undefined,
+    vectorContoursBackup: undefined,
   });
 }
 
@@ -130,7 +136,9 @@ export function updateProjectGlyphScale(
     ...existing,
     contours: nextContours,
     lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
-    ...(existing.componentRefs ? { componentRefs: undefined } : {}),
+    componentRefs: undefined,
+    pixelData: undefined,
+    vectorContoursBackup: undefined,
   });
 }
 
@@ -151,6 +159,8 @@ export function updateProjectGlyphWeightNudge(
     ...existing,
     contours: nextContours,
     lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
-    ...(existing.componentRefs ? { componentRefs: undefined } : {}),
+    componentRefs: undefined,
+    pixelData: undefined,
+    vectorContoursBackup: undefined,
   });
 }

@@ -88,7 +88,7 @@ export const MetricsPanelHeaderAndTabs: React.FC<MetricsPanelHeaderAndTabsProps>
         <Layers className="w-3.5 h-3.5 shrink-0" />
         <span className="truncate">精密整列・数値</span>
         {selectedContourCount > 0 && (
-          <span className="ml-0.5 px-1 py-0.5 text-[10px] font-mono tabular-nums font-bold rounded bg-emerald-500 text-white shrink-0">
+          <span className="ml-0.5 px-1 py-0.5 text-[10px] font-mono tabular-nums font-bold rounded bg-[var(--fcs-selection-color)] text-white shrink-0">
             {selectedContourCount}
           </span>
         )}

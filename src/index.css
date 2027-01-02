@@ -38,6 +38,15 @@ html[data-custom-accent="true"] {
   --slider-track-color: color-mix(in srgb, var(--fcs-custom-accent, #059669) 35%, transparent);
   --slider-track-border: color-mix(in srgb, var(--fcs-custom-accent, #059669) 55%, transparent);
   --fcs-selection-color: var(--fcs-custom-accent, #059669);
+  --fcs-custom-accent-text: var(--fcs-custom-accent-text-light, var(--fcs-custom-accent, #059669));
+}
+
+html.dark[data-custom-accent="true"] {
+  --fcs-custom-accent-text: var(--fcs-custom-accent-text-dark, var(--fcs-custom-accent, #10b981));
+}
+
+html[data-custom-accent="true"] :is(.accent-emerald-400, .accent-emerald-500, .accent-emerald-600, .accent-emerald-700, .accent-emerald-800) {
+  accent-color: var(--fcs-custom-accent, #059669) !important;
 }
 
 html[data-custom-accent="true"] .fcs-accent-btn,
@@ -52,7 +61,7 @@ html[data-custom-accent="true"] .fcs-accent-btn:hover {
 }
 
 html[data-custom-accent="true"] .fcs-accent-text {
-  color: var(--fcs-custom-accent, #059669) !important;
+  color: var(--fcs-custom-accent-text, var(--fcs-custom-accent, #059669)) !important;
 }
 
 html[data-custom-accent="true"] .fcs-accent-border {
@@ -62,7 +71,7 @@ html[data-custom-accent="true"] .fcs-accent-border {
 html[data-custom-accent="true"] .fcs-accent-badge {
   background-color: color-mix(in srgb, var(--fcs-custom-accent, #059669) 14%, transparent) !important;
   border-color: color-mix(in srgb, var(--fcs-custom-accent, #059669) 40%, transparent) !important;
-  color: var(--fcs-custom-accent, #059669) !important;
+  color: var(--fcs-custom-accent-text, var(--fcs-custom-accent, #059669)) !important;
 }
 
 /* Preserve semantic completion green even under monochrome theme overrides */
@@ -742,16 +751,16 @@ svg[data-gesturing="true"] .eraser-sweep-reticle {
 
 /* --- 5. MONOCHROME DARK / 高コントラスト・黒 THEME --- */
 [data-theme="monochrome-dark"] {
-  --color-emerald-50: #09090b;
-  --color-emerald-100: #18181b;
-  --color-emerald-200: #27272a;
-  --color-emerald-300: #3f3f46;
+  --color-emerald-50: #fafafa;
+  --color-emerald-100: #f4f4f5;
+  --color-emerald-200: #e4e4e7;
+  --color-emerald-300: #d4d4d8;
   --color-emerald-400: #a1a1aa;
-  --color-emerald-500: #e4e4e7;
-  --color-emerald-600: #d4d4d8;
-  --color-emerald-700: #fafafa;
-  --color-emerald-800: #f4f4f5;
-  --color-emerald-900: #ffffff;
+  --color-emerald-500: #71717a;
+  --color-emerald-600: #52525b;
+  --color-emerald-700: #3f3f46;
+  --color-emerald-800: #27272a;
+  --color-emerald-900: #18181b;
   --color-emerald-950: #09090b;
 
   --slider-track-color: rgba(228, 228, 231, 0.32);

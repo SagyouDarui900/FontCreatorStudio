@@ -255,7 +255,8 @@ export function buildFontSubsetProject(
       ligatures: (f.ligatures || []).filter((lig) => {
         if (!lig.enabled) return true;
         const subPresent =
-          hasInternalGlyph(lig.substituteInternalGlyphId) || needed.has(lig.substituteUnicode);
+          hasInternalGlyph(lig.substituteInternalGlyphId) ||
+          (needed.has(lig.substituteUnicode) && Boolean(project.glyphs?.[lig.substituteUnicode]));
         return (
           subPresent &&
           lig.inputChars.every((ch) => {
@@ -271,7 +272,8 @@ export function buildFontSubsetProject(
               substitutions: (f.verticalWriting.substitutions || []).filter((sub) => {
                 if (!sub.enabled) return true;
                 const vertPresent =
-                  hasInternalGlyph(sub.vertInternalGlyphId) || needed.has(sub.vertUnicode);
+                  hasInternalGlyph(sub.vertInternalGlyphId) ||
+                  (needed.has(sub.vertUnicode) && Boolean(project.glyphs?.[sub.vertUnicode]));
                 return needed.has(sub.sourceUnicode) && vertPresent;
               }),
             },
@@ -303,7 +305,7 @@ export function buildFontSubsetProject(
                 }
                 const altPresent =
                   hasInternalGlyph(rule.alternateInternalGlyphId) ||
-                  needed.has(rule.alternateUnicode);
+                  (needed.has(rule.alternateUnicode) && Boolean(project.glyphs?.[rule.alternateUnicode]));
                 return altPresent;
               }),
           }
@@ -314,7 +316,7 @@ export function buildFontSubsetProject(
               if (!ss.enabled) return true;
               const subPresent =
                 hasInternalGlyph(ss.substituteInternalGlyphId) ||
-                needed.has(ss.substituteUnicode);
+                (needed.has(ss.substituteUnicode) && Boolean(project.glyphs?.[ss.substituteUnicode]));
               return needed.has(ss.sourceUnicode) && subPresent;
             }),
           }

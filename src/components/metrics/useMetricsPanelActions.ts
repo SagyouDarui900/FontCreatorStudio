@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GlyphAnchor, PathContour } from '../../types';
 import {
   flipMultipleContoursH,
@@ -71,6 +71,10 @@ export function useMetricsPanelActions({
   const [spacingPreset, setSpacingPreset] = useState<AutoSpacingPreset>('smart');
   const [autoSpaceMarginScale, setAutoSpaceMarginScale] = useState<number>(1.0);
   const [cornerRoundRadius, setCornerRoundRadius] = useState<number>(24);
+
+  useEffect(() => {
+    setIsConfirmingClear(false);
+  }, [selectedUnicode]);
 
   // Update contours and lsb together. When the parent provides the combined
   // handler, both fields change in one setProject call; otherwise fall back

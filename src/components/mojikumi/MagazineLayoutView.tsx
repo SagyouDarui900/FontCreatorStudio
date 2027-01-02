@@ -53,12 +53,12 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
     setMobileColView('col1');
   }, [pageResetKey]);
 
-  const paperBg = isLight ? 'bg-white' : 'bg-[#141d16]';
-  const paperBorder = isLight ? 'border-stone-200' : 'border-[#25382b]';
+  const paperBg = isLight ? 'bg-white' : 'bg-[#161817]';
+  const paperBorder = isLight ? 'border-stone-200' : 'border-stone-700/70';
   const textColor = isLight ? 'text-stone-900' : 'text-stone-100';
   const leadCardStyle = isLight
-    ? 'border-emerald-200 bg-emerald-50/40 text-stone-800'
-    : 'border-emerald-800/60 bg-emerald-950/30 text-stone-200';
+    ? 'border-stone-200 bg-stone-50/70 text-stone-800'
+    : 'border-stone-700/70 bg-stone-900/50 text-stone-200';
 
   const emPx = Math.max(13, Math.round(fontSizeQ * MOJIKUMI_Q_TO_PX * zoom));
   const lineGapPx = Math.max(0, Math.round((lineFeedH - fontSizeQ) * MOJIKUMI_Q_TO_PX * zoom));
@@ -288,7 +288,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
       >
         {/* Magazine Masthead & Kicker */}
         <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-stone-200 dark:border-stone-800 text-xs font-mono">
-          <div className="flex items-center space-x-2 text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-widest">
+          <div className="flex items-center space-x-2 text-[var(--fcs-selection-color)] font-bold uppercase tracking-widest">
             <BookOpen className="w-4 h-4" />
             <span>文芸エディトリアル組版倶楽部</span>
           </div>
@@ -297,7 +297,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
 
         {/* Big Editorial Headline */}
         <div className="pt-4 sm:pt-6 pb-3 space-y-2">
-          <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 tracking-wider">
+          <div className="text-xs font-bold text-[var(--fcs-selection-color)] tracking-wider">
             FEATURE ESSAY / 作品鑑賞
           </div>
           <h1
@@ -323,7 +323,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
           style={{ fontFamily }}
         >
           <div className="flex items-start space-x-2">
-            <Feather className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <Feather className="w-4 h-4 text-[var(--fcs-selection-color)] shrink-0 mt-0.5" />
             <p className="italic">{lead}</p>
           </div>
         </div>
@@ -340,7 +340,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
               onClick={() => setMobileColView('col1')}
               className={`px-2.5 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-xs font-bold ${
                 mobileColView === 'col1'
-                  ? 'bg-emerald-700 text-white'
+                  ? 'bg-[var(--fcs-selection-color)] text-white'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -351,7 +351,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
               onClick={() => setMobileColView('col2')}
               className={`px-2.5 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-xs font-bold ${
                 mobileColView === 'col2'
-                  ? 'bg-emerald-700 text-white'
+                  ? 'bg-[var(--fcs-selection-color)] text-white'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -362,7 +362,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
               onClick={() => setMobileColView('both')}
               className={`px-2 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-[11px] ${
                 mobileColView === 'both'
-                  ? 'bg-emerald-700 text-white'
+                  ? 'bg-[var(--fcs-selection-color)] text-white'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >

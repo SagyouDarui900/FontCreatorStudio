@@ -93,12 +93,16 @@ export function commitFinalizedBrushStroke({
   // inside the solid frame), and it must not turn a counter it
   // covers into solid (a counter keeps only the part the stroke
   // does not cover). See booleanUnionContoursOrNull.
-  const nextContours =
-    config.autoUnionBrush && currentContours.length > 0
-      ? unionContours([...currentContours, finalizedContour], 1.2, false, {
-          solidIds: new Set([finalizedContour.id]),
-        })
-      : [...currentContours, finalizedContour];
+  const isFoldedSlitStyle =
+    config.brushStyle === 'double_line' || config.brushStyle === 'dotted';
+  const shouldUnion =
+    Boolean(config.autoUnionBrush) &&
+    (currentContours.length > 0 || !isFoldedSlitStyle);
+  const nextContours = shouldUnion
+    ? unionContours([...currentContours, finalizedContour], 1.2, false, {
+        solidIds: new Set([finalizedContour.id]),
+      })
+    : [...currentContours, finalizedContour];
   onCommitHistory?.();
   contoursRef.current = nextContours;
   onChangeContours(nextContours, { skipHistory: true });

@@ -36,6 +36,7 @@ interface UseGridFittingStateOptions {
   isOpen: boolean;
   initialSelectedUnicode?: number;
   isLight: boolean;
+  accentHex?: string;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
   commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
@@ -66,6 +67,7 @@ export function useGridFittingState({
   isOpen,
   initialSelectedUnicode,
   isLight,
+  accentHex,
   onShowToast,
   commitHistory,
   commitBatchHistory,
@@ -196,22 +198,24 @@ export function useGridFittingState({
     [currentGlyph, project.metadata, project.pixelFontSettings]
   );
 
+  const isCurrentPixelOnly = isPixelOnlyGlyph(currentGlyph);
+
   const fittedGlyph = useMemo(() => {
     const baseForFit =
       currentGlyph.contours && currentGlyph.contours.length > 0
         ? currentGlyph
         : { ...currentGlyph, contours: currentDisplayContours };
-    if (!enablePreview) return baseForFit;
+    if (!enablePreview || isCurrentPixelOnly) return baseForFit;
     return applyGridFittingToGlyph(baseForFit, selectedPpem, upm, config, project.metadata);
-  }, [currentGlyph, currentDisplayContours, selectedPpem, upm, config, enablePreview, project.metadata]);
+  }, [currentGlyph, currentDisplayContours, selectedPpem, upm, config, enablePreview, isCurrentPixelOnly, project.metadata]);
 
   const detectedStems = useMemo(() => {
     return detectGlyphStems(
-      enablePreview ? fittedGlyph.contours : currentDisplayContours,
+      enablePreview && !isCurrentPixelOnly ? fittedGlyph.contours : currentDisplayContours,
       selectedPpem,
       upm
     );
-  }, [currentDisplayContours, fittedGlyph.contours, selectedPpem, upm, enablePreview]);
+  }, [currentDisplayContours, fittedGlyph.contours, selectedPpem, upm, enablePreview, isCurrentPixelOnly]);
 
   const allGlyphs = useMemo(() => Object.values(project.glyphs), [project.glyphs]);
   const allIvsEntries = useMemo(
@@ -293,14 +297,16 @@ export function useGridFittingState({
     if (!isOpen) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const contoursToRender = enablePreview ? fittedGlyph.contours : currentDisplayContours;
+    const contoursToRender =
+      enablePreview && !isCurrentPixelOnly ? fittedGlyph.contours : currentDisplayContours;
     renderRasterPreviewToCanvas(
       canvas,
       contoursToRender,
       selectedPpem,
       upm,
       renderingMode,
-      isLight
+      isLight,
+      accentHex
     );
   }, [
     isOpen,
@@ -312,7 +318,9 @@ export function useGridFittingState({
     upm,
     renderingMode,
     enablePreview,
+    isCurrentPixelOnly,
     isLight,
+    accentHex,
   ]);
 
   const handleApplyToCurrentGlyph = useCallback(() => {

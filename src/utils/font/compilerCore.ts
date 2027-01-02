@@ -335,15 +335,18 @@ export function compileFont(
     maxUnicode,
   });
 
-  // Post table metadata
+  // Post table metadata (opentype.js writes `post.italicAngle` from `font.italicAngle`,
+  // which is already set by applyOs2TableConfig).
   const postTable = asMutableOpenTypeFont(font).tables.post ?? (asMutableOpenTypeFont(font).tables.post = {});
-  if (typeof project.metadata.italicAngle === 'number' && Number.isFinite(project.metadata.italicAngle)) {
-    // opentype.js makePostTable writes font.tables.post.italicAngle directly as a 16.16 Fixed integer
-    postTable.italicAngle = Math.round(project.metadata.italicAngle * 65536);
-  }
   if (typeof project.metadata.isFixedPitch === 'boolean') {
     postTable.isFixedPitch = project.metadata.isFixedPitch ? 1 : 0;
   }
+  const clampedAngle = Math.max(-85, Math.min(85, safeItalicAngle));
+  const hheaCaretSlopeRise = Math.abs(clampedAngle) > 0.01 ? 1000 : 1;
+  const hheaCaretSlopeRun =
+    Math.abs(clampedAngle) > 0.01
+      ? Math.round(1000 * Math.tan((-clampedAngle * Math.PI) / 180))
+      : 0;
   // hhea metrics from the actual outlines (computed above). The same
   // values are also injected as raw `hhea` bytes after serialization,
   // because opentype.js recomputes hhea when writing and ignores this
@@ -352,8 +355,8 @@ export function compileFont(
   font.tables.hhea.minLeftSideBearing = hheaMinLeftSideBearing;
   font.tables.hhea.minRightSideBearing = hheaMinRightSideBearing;
   font.tables.hhea.xMaxExtent = hheaXMaxExtent;
-  font.tables.hhea.caretSlopeRise = 1;
-  font.tables.hhea.caretSlopeRun = 0;
+  font.tables.hhea.caretSlopeRise = hheaCaretSlopeRise;
+  font.tables.hhea.caretSlopeRun = hheaCaretSlopeRun;
   font.tables.hhea.caretOffset = 0;
 
   // Vertical advance and origin, resolved here so the uniqueID hash
@@ -450,6 +453,10 @@ export function compileFont(
     hheaMinLeftSideBearing,
     hheaMinRightSideBearing,
     hheaXMaxExtent,
+    hheaCaretSlopeRise,
+    hheaCaretSlopeRun,
+    isBold,
+    isItalic,
     openTypeFeaturesEnabled,
     verticalWritingEnabled,
     featureConfig,

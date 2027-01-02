@@ -14,6 +14,8 @@ import {
 } from '../../utils/font';
 import { isWebWorkerSupported, runFontWorkerTask } from '../../workers/fontWorkerClient';
 
+import type { ThemeClasses } from '../../utils/theme';
+
 interface SpecimenPrintControlProps {
   project: FontProject;
   testText: string;
@@ -22,6 +24,7 @@ interface SpecimenPrintControlProps {
   autoBalanceMargins: boolean;
   isPixelProject: boolean;
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   onShowToast?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -33,6 +36,7 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
   autoBalanceMargins,
   isPixelProject,
   isLight,
+  themeClasses,
   onShowToast,
 }) => {
   const [isPrintingSpecimen, setIsPrintingSpecimen] = React.useState(false);
@@ -80,6 +84,7 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
     setIsPrintingSpecimen(true);
     try {
       let fontBuffer: ArrayBuffer | undefined;
+      let compileErrorMsg: string | null = null;
       try {
         const cleanedProject = stripInvalidPixelData(project).project;
         const validation = validateFontProject(cleanedProject);
@@ -104,8 +109,9 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
           const compiled = compileFont(cleanedProject, compileOptions);
           fontBuffer = compiled.buffer;
         }
-      } catch {
+      } catch (err) {
         fontBuffer = undefined;
+        compileErrorMsg = formatFontCompileError(err);
       }
       const html = buildTypeSpecimenHtml(project, {
         fontBuffer,
@@ -117,7 +123,14 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
       });
       const ok = await printTypeSpecimenHtml(html);
       if (ok) {
-        onShowToast?.('見本帳の印刷プレビュー（PDF保存可）を開きました', 'info');
+        if (compileErrorMsg) {
+          onShowToast?.(
+            `見本帳用フォントの生成に失敗したため代替フォントで出力します: ${compileErrorMsg}`,
+            'error'
+          );
+        } else {
+          onShowToast?.('見本帳の印刷プレビュー（PDF保存可）を開きました', 'info');
+        }
       } else {
         onShowToast?.('見本帳の印刷を開けませんでした', 'error');
       }
@@ -128,6 +141,18 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
     }
   };
 
+  const controlBaseCls = isLight
+    ? 'bg-white border-[var(--fcs-border)] text-[var(--fcs-text)] hover:bg-[var(--fcs-surface-hover)]'
+    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text)] hover:bg-[var(--fcs-surface-hover)]';
+
+  const activeChoiceCls = themeClasses
+    ? `${themeClasses.activeTool} border-transparent`
+    : 'bg-[var(--fcs-selection-color)] text-white border-[var(--fcs-selection-color)]';
+
+  const inactiveChoiceCls = isLight
+    ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)] text-[var(--fcs-text)] hover:bg-[var(--fcs-surface-hover)]'
+    : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-[var(--fcs-text)] hover:bg-[var(--fcs-surface-hover)]';
+
   return (
     <div className="relative flex items-center" ref={specimenMenuRef}>
       <button
@@ -136,14 +161,10 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
         onClick={() => {
           void handlePrintSpecimen();
         }}
-        className={`h-7 px-2 sm:px-2.5 rounded-l-md text-xs font-semibold border border-r-0 transition-colors flex items-center space-x-1 cursor-pointer disabled:opacity-50 ${
-          isLight
-            ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
-            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
-        }`}
+        className={`h-7 px-2 sm:px-2.5 rounded-l-md text-xs font-semibold border border-r-0 transition-colors flex items-center space-x-1 cursor-pointer disabled:opacity-50 ${controlBaseCls}`}
         title="選択中の文章パターンと収録文字一覧をA4見本帳として印刷 / PDF保存します"
       >
-        <Printer className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <Printer className={`w-3.5 h-3.5 shrink-0 ${themeClasses?.accentText ?? 'text-[var(--fcs-custom-accent-text)]'}`} />
         <span className="hidden xl:inline">見本帳印刷</span>
       </button>
       <button
@@ -153,12 +174,8 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
         onClick={() => setIsSpecimenMenuOpen((prev) => !prev)}
         className={`h-7 px-1.5 rounded-r-md text-xs font-semibold border transition-colors flex items-center justify-center cursor-pointer ${
           isSpecimenMenuOpen
-            ? isLight
-              ? 'bg-emerald-100 border-emerald-400 text-emerald-950'
-              : 'bg-emerald-900 border-emerald-600 text-emerald-100'
-            : isLight
-            ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
-            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
+            ? `${themeClasses?.accentBadge ?? 'fcs-accent-badge'} border`
+            : controlBaseCls
         }`}
         title="見本帳の文章パターンを選択（いろは歌・イーハトーヴォ・パングラム・任意の文章）"
       >
@@ -168,9 +185,7 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
       {isSpecimenMenuOpen && (
         <div
           className={`absolute right-0 top-full mt-1.5 w-72 p-3 rounded-xl border shadow-xl z-40 space-y-2 ${
-            isLight
-              ? 'bg-white border-[var(--fcs-border)] text-stone-800'
-              : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
+            themeClasses ? `${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}` : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-[var(--fcs-text)]'
           }`}
         >
           <div className="text-[11px] font-bold">見本帳サンプル文章</div>
@@ -183,13 +198,7 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
                   type="button"
                   onClick={() => setSpecimenPattern(preset.id)}
                   className={`px-2 py-1.5 rounded-md border text-[11px] font-bold text-left truncate cursor-pointer transition-colors ${
-                    active
-                      ? isLight
-                        ? 'bg-emerald-800 text-white border-emerald-900'
-                        : 'bg-emerald-500 text-stone-950 border-emerald-400'
-                      : isLight
-                      ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50'
-                      : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
+                    active ? activeChoiceCls : inactiveChoiceCls
                   }`}
                   title={preset.text}
                 >
@@ -201,13 +210,7 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
               type="button"
               onClick={() => setSpecimenPattern('custom')}
               className={`px-2 py-1.5 rounded-md border text-[11px] font-bold text-left truncate cursor-pointer transition-colors ${
-                specimenPattern === 'custom'
-                  ? isLight
-                    ? 'bg-emerald-800 text-white border-emerald-900'
-                    : 'bg-emerald-500 text-stone-950 border-emerald-400'
-                  : isLight
-                  ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
+                specimenPattern === 'custom' ? activeChoiceCls : inactiveChoiceCls
               }`}
             >
               任意の文章
@@ -223,20 +226,10 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
                 setSpecimenCustomText(e.target.value);
               }}
               placeholder="見本帳に印刷したい任意の文章..."
-              className={`w-full px-2 py-1.5 rounded-md border text-xs focus:outline-none leading-relaxed ${
-                isLight
-                  ? 'bg-white border-[var(--fcs-border)] text-stone-800'
-                  : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100'
-              }`}
+              className="w-full px-2 py-1.5 rounded-md border bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text)] text-xs focus:outline-none leading-relaxed"
             />
           ) : (
-            <div
-              className={`px-2 py-1.5 rounded-md border text-[11px] leading-relaxed line-clamp-2 ${
-                isLight
-                  ? 'bg-stone-50 border-stone-200 text-stone-600'
-                  : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-300/80'
-              }`}
-            >
+            <div className="px-2 py-1.5 rounded-md border bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-[var(--fcs-text-muted)] text-[11px] leading-relaxed line-clamp-2">
               {resolveSpecimenSampleText(specimenPattern)}
             </div>
           )}
@@ -248,10 +241,8 @@ export const SpecimenPrintControl: React.FC<SpecimenPrintControlProps> = ({
               setIsSpecimenMenuOpen(false);
               void handlePrintSpecimen();
             }}
-            className={`w-full py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-              isLight
-                ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-800'
-                : 'bg-emerald-500 hover:bg-emerald-400 text-stone-950 border-emerald-400'
+            className={`w-full py-1.5 rounded-lg text-xs font-bold border border-transparent flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+              themeClasses?.accentBtn ?? 'fcs-accent-btn'
             }`}
           >
             <Printer className="w-3.5 h-3.5 shrink-0" />

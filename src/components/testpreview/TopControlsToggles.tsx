@@ -30,12 +30,12 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
     setShowRuby,
     enableMixedFont,
     setEnableMixedFont,
-    isLight,
+    themeClasses,
   } = state;
 
-  const inactiveToggleCls = isLight
-    ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
-    : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]';
+  const activeToggleCls = `${themeClasses.activeTool} border-transparent`;
+  const inactiveToggleCls =
+    'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-[var(--fcs-text-muted)] hover:bg-[var(--fcs-surface-hover)] hover:text-[var(--fcs-text)]';
 
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -49,9 +49,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
             : 'cursor-pointer'
         } ${
           !isPixelProject && fontScaleMultiplier === 1.35
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
+            ? activeToggleCls
             : inactiveToggleCls
         }`}
         title={
@@ -88,11 +86,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={useTsume}
         onClick={() => setUseTsume(!useTsume)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
-          useTsume
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          useTsume ? activeToggleCls : inactiveToggleCls
         }`}
         title="OpenType palt/pkna 機能による和文詰め組み切替"
       >
@@ -103,11 +97,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={showCharBoxes}
         onClick={() => setShowCharBoxes(!showCharBoxes)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
-          showCharBoxes
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          showCharBoxes ? activeToggleCls : inactiveToggleCls
         }`}
         title="1em仮想ボディ外枠・中心十字線"
       >
@@ -118,11 +108,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={showNotebookGuides}
         onClick={() => setShowNotebookGuides(!showNotebookGuides)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
-          showNotebookGuides
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          showNotebookGuides ? activeToggleCls : inactiveToggleCls
         }`}
         title="ノート風ガイド罫線"
       >
@@ -133,11 +119,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={showGenkoGrid}
         onClick={() => setShowGenkoGrid(!showGenkoGrid)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
-          showGenkoGrid
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          showGenkoGrid ? activeToggleCls : inactiveToggleCls
         }`}
         title="背景に方眼ドットを表示"
       >
@@ -159,11 +141,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={isWaterfall}
         onClick={() => setIsWaterfall(!isWaterfall)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
-          isWaterfall
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          isWaterfall ? activeToggleCls : inactiveToggleCls
         }`}
         title="段階サイズ比較 (16px〜80px)"
       >
@@ -174,11 +152,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={isShapedText}
         onClick={() => setIsShapedText(!isShapedText)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
-          isShapedText
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          isShapedText ? activeToggleCls : inactiveToggleCls
         }`}
         title="1行を1つのテキストとして表示し、カーニングと合字が反映されるか確認します。ONの間は文字のクリック選択とホバー表示はできません"
       >
@@ -189,11 +163,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={showRuby}
         onClick={() => setShowRuby(!showRuby)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
-          showRuby
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          showRuby ? activeToggleCls : inactiveToggleCls
         }`}
         title="漢字(かんじ)・｜漢字《かんじ》・{漢字|かんじ} 記法をふりがな付きでプレビュー"
       >
@@ -204,11 +174,7 @@ export const TopControlsToggles: React.FC<TopControlsTogglesProps> = ({ state })
         aria-pressed={enableMixedFont}
         onClick={() => setEnableMixedFont(!enableMixedFont)}
         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
-          enableMixedFont
-            ? isLight
-              ? 'bg-emerald-800 text-white border-emerald-900'
-              : 'bg-emerald-500 text-stone-950 border-emerald-400'
-            : inactiveToggleCls
+          enableMixedFont ? activeToggleCls : inactiveToggleCls
         }`}
         title="和欧混植シミュレーション (欧文フォント併用)"
       >

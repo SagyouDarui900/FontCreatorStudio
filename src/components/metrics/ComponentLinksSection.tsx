@@ -137,9 +137,9 @@ export const ComponentLinksSection: React.FC<ComponentLinksSectionProps> = ({
         </div>
       )}
       {componentRefs && componentRefs.length > 0 && (
-        <div className={`space-y-1 ${dependentComponentCount > 0 ? 'pt-1.5 border-t border-stone-200 dark:border-stone-700' : ''}`}>
+        <div className={`space-y-1 ${dependentComponentCount > 0 ? `pt-1.5 border-t ${themeClasses.border}` : ''}`}>
           <div className={`flex items-center gap-1 text-[10px] font-semibold ${themeClasses.textMuted}`}>
-            <Link2 className="w-3 h-3 shrink-0 text-emerald-600" />
+            <Link2 className={`w-3 h-3 shrink-0 ${themeClasses.accentText}`} />
             <span className="truncate font-mono tabular-nums">
               配置リンク元: {componentRefs.length}件（直接編集で自動解除）
             </span>

@@ -3,6 +3,7 @@ import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import type { KangxiRadicalFullEntry } from '../../data/kangxi214Radicals';
 import type { CustomPart, GlyphData, PartCategory, PathContour, RadicalPlacement } from '../../types';
 import type { FontStyleOption } from '../../utils/radicalExtractor';
+import type { ThemeClasses } from '../../utils/theme';
 import {
   DrawerTab,
   RadicalsDensity,
@@ -18,6 +19,7 @@ interface RadicalsDrawerTabBodyProps {
   activeTab: DrawerTab;
   setActiveTab: (tab: DrawerTab) => void;
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   gridDensity: RadicalsDensity;
   selectedFontStyle: FontStyleOption;
   setSelectedFontStyle: React.Dispatch<React.SetStateAction<FontStyleOption>>;
@@ -95,6 +97,7 @@ export const RadicalsDrawerTabBody: React.FC<RadicalsDrawerTabBodyProps> = ({
   activeTab,
   setActiveTab,
   isLight,
+  themeClasses,
   gridDensity,
   selectedFontStyle,
   setSelectedFontStyle,
@@ -248,6 +251,7 @@ export const RadicalsDrawerTabBody: React.FC<RadicalsDrawerTabBodyProps> = ({
     {activeTab === 'custom' && (
       <CustomPartsTab
         isLight={isLight}
+        themeClasses={themeClasses}
         gridDensity={gridDensity}
         showSaveInput={showSaveInput}
         setShowSaveInput={setShowSaveInput}

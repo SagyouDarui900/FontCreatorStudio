@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Crosshair, Plus, Trash2 } from 'lucide-react';
 import { GlyphAnchor, GlyphAnchorRole, PathContour, ThemeClasses } from '../../types';
 import { groupContoursForRendering } from '../../utils/path';
@@ -17,6 +17,7 @@ const ANCHOR_PRESETS: Array<{
 ];
 
 export interface VerticalAnchorPointsSectionProps {
+  selectedUnicode?: number;
   upm: number;
   contours: PathContour[];
   bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
@@ -29,7 +30,82 @@ export interface VerticalAnchorPointsSectionProps {
   onAlignContoursToAnchor?: (anchor: GlyphAnchor) => void;
 }
 
+interface AnchorCoordInputProps {
+  label: string;
+  ariaLabel: string;
+  value: number;
+  disabled: boolean;
+  onCommit: (value: number) => void;
+  className: string;
+}
+
+const AnchorCoordInput: React.FC<AnchorCoordInputProps> = ({
+  label,
+  ariaLabel,
+  value,
+  disabled,
+  onCommit,
+  className,
+}) => {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    if (!trimmed || trimmed === '-') {
+      setDraft(String(value));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const rounded = Math.round(parsed);
+    setDraft(String(rounded));
+    if (rounded !== value) {
+      onCommit(rounded);
+    }
+  };
+
+  return (
+    <label className="flex items-center gap-1 text-[10px]">
+      <span>{label}:</span>
+      <input
+        type="number"
+        aria-label={ariaLabel}
+        value={draft}
+        disabled={disabled}
+        onChange={(e) => {
+          const next = e.target.value;
+          setDraft(next);
+          if (next.trim() !== '' && next.trim() !== '-') {
+            const parsed = Number(next);
+            if (Number.isFinite(parsed)) {
+              onCommit(Math.round(parsed));
+            }
+          }
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            setDraft(String(value));
+            e.currentTarget.blur();
+          }
+        }}
+        className={className}
+      />
+    </label>
+  );
+};
+
 export const VerticalAnchorPointsSection: React.FC<VerticalAnchorPointsSectionProps> = ({
+  selectedUnicode,
   upm,
   contours,
   bbox,
@@ -42,6 +118,12 @@ export const VerticalAnchorPointsSection: React.FC<VerticalAnchorPointsSectionPr
   onAlignContoursToAnchor,
 }) => {
   const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(anchors[0]?.id ?? null);
+  const anchorsRef = useRef(anchors);
+  anchorsRef.current = anchors;
+
+  useEffect(() => {
+    setSelectedAnchorId(anchorsRef.current[0]?.id ?? null);
+  }, [selectedUnicode]);
 
   useEffect(() => {
     if (anchors.length === 0) {
@@ -290,38 +372,22 @@ export const VerticalAnchorPointsSection: React.FC<VerticalAnchorPointsSectionPr
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-1 font-mono tabular-nums">
-                  <label className="flex items-center gap-1 text-[10px]">
-                    <span>X:</span>
-                    <input
-                      type="number"
-                      aria-label={`アンカー ${a.name} X`}
-                      value={a.x}
-                      disabled={isGlyphLocked}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (Number.isFinite(val)) {
-                          handleUpdateAnchorField(a.id, { x: Math.round(val) });
-                        }
-                      }}
-                      className={`w-full px-1 py-0.5 rounded border text-right text-[10.5px] outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
-                    />
-                  </label>
-                  <label className="flex items-center gap-1 text-[10px]">
-                    <span>Y:</span>
-                    <input
-                      type="number"
-                      aria-label={`アンカー ${a.name} Y`}
-                      value={a.y}
-                      disabled={isGlyphLocked}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (Number.isFinite(val)) {
-                          handleUpdateAnchorField(a.id, { y: Math.round(val) });
-                        }
-                      }}
-                      className={`w-full px-1 py-0.5 rounded border text-right text-[10.5px] outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
-                    />
-                  </label>
+                  <AnchorCoordInput
+                    label="X"
+                    ariaLabel={`アンカー ${a.name} X`}
+                    value={a.x}
+                    disabled={isGlyphLocked}
+                    onCommit={(val) => handleUpdateAnchorField(a.id, { x: val })}
+                    className={`w-full px-1 py-0.5 rounded border text-right text-[10.5px] outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
+                  />
+                  <AnchorCoordInput
+                    label="Y"
+                    ariaLabel={`アンカー ${a.name} Y`}
+                    value={a.y}
+                    disabled={isGlyphLocked}
+                    onCommit={(val) => handleUpdateAnchorField(a.id, { y: val })}
+                    className={`w-full px-1 py-0.5 rounded border text-right text-[10.5px] outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
+                  />
                 </div>
               </div>
             );

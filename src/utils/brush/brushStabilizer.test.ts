@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getStabilizerRadiusCanvas, stepLazyStringStabilizer } from './brushStabilizer';
+import {
+  computeStabilizerCatchUpPoints,
+  getStabilizerRadiusCanvas,
+  stepLazyStringStabilizer,
+} from './brushStabilizer';
+import type { StrokePoint } from '../../types';
 
 describe('brushStabilizer', () => {
   it('maps strength 0..100 inversely with zoom to keep screen feel consistent', () => {
@@ -30,5 +35,25 @@ describe('brushStabilizer', () => {
     // distance is 50, slack is 20, so anchor travels 30 units along (0.6, 0.8)
     expect(diag.x).toBeCloseTo(18, 5);
     expect(diag.y).toBeCloseTo(24, 5);
+  });
+
+  it('generates catch-up points terminating at targetPoint while preserving tangent and pressure', () => {
+    const prevAnchor = { x: 80, y: 100 };
+    const lastPt: StrokePoint = {
+      x: 100,
+      y: 100,
+      pressure: 0.8,
+      time: 1000,
+      pointerType: 'pen',
+    };
+    const catchUp = computeStabilizerCatchUpPoints(lastPt, { x: 140, y: 110 }, prevAnchor, 5, 0.2);
+    expect(catchUp.length).toBeGreaterThanOrEqual(4);
+    const tail = catchUp[catchUp.length - 1];
+    expect(tail.x).toBeCloseTo(140, 4);
+    expect(tail.y).toBeCloseTo(110, 4);
+    expect(tail.pressure).toBeCloseTo(0.2, 4);
+    expect(tail.pointerType).toBe('pen');
+    // Tangent-preserving quadratic Bézier keeps initial exit near y=100 before curving toward y=110
+    expect(catchUp[0].y).toBeLessThan(102);
   });
 });

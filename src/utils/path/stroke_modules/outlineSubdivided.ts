@@ -155,8 +155,14 @@ export function strokePointsToOutline(
     applyBrushFlex(rawRightWidths, cp.brushFlex);
   }
 
-  // Curvature-based inner edge safety check (skipped for constantWidth and respects minWidth)
+  // Curvature-based inner edge safety check (skipped for constantWidth and respects minWidth).
+  // Propagate thinned widths smoothly over neighboring arc distance so inner offset boundaries
+  // never step abruptly from full width into a sharp turn and cross themselves.
   if (!cp?.constantWidth) {
+    const safeLeftCap = new Float64Array(n).fill(Infinity);
+    const safeRightCap = new Float64Array(n).fill(Infinity);
+    const slope = 0.55;
+
     for (let i = 2; i < n - 2; i++) {
       const turn = turnArr[i];
       const absTurn = Math.abs(turn);
@@ -166,12 +172,32 @@ export function strokePointsToOutline(
         const innerW = turn > 0 ? rawLeftWidths[i] : rawRightWidths[i];
         if (radiusOfCurvature < Math.max(strokeWidth * 0.75, innerW)) {
           const safeInnerW = clampHalfWidth(Math.max(2.5, radiusOfCurvature * 0.95), cp);
-          if (turn > 0 && rawLeftWidths[i] > safeInnerW) {
-            rawLeftWidths[i] = safeInnerW;
-          } else if (turn < 0 && rawRightWidths[i] > safeInnerW) {
-            rawRightWidths[i] = safeInnerW;
+          const targetCap = turn > 0 ? safeLeftCap : safeRightCap;
+          const reach = Math.max(strokeWidth * 0.75, innerW * 1.4);
+          const s0 = dists[i];
+          if (safeInnerW < targetCap[i]) targetCap[i] = safeInnerW;
+          for (let k = i - 1; k >= 0; k--) {
+            const ds = s0 - dists[k];
+            if (ds > reach) break;
+            const cap = clampHalfWidth(safeInnerW + ds * slope, cp);
+            if (cap < targetCap[k]) targetCap[k] = cap;
+          }
+          for (let k = i + 1; k < n; k++) {
+            const ds = dists[k] - s0;
+            if (ds > reach) break;
+            const cap = clampHalfWidth(safeInnerW + ds * slope, cp);
+            if (cap < targetCap[k]) targetCap[k] = cap;
           }
         }
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (rawLeftWidths[i] > safeLeftCap[i]) {
+        rawLeftWidths[i] = safeLeftCap[i];
+      }
+      if (rawRightWidths[i] > safeRightCap[i]) {
+        rawRightWidths[i] = safeRightCap[i];
       }
     }
   }

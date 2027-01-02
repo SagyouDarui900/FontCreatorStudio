@@ -64,9 +64,7 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
   const selectedOption = `${themeClasses.accentBorder} ${themeClasses.accentBadge} font-bold`;
   const unselectedOption = `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`;
   const usesTrueTypeOutlines =
-    format === 'ttf' ||
-    format === 'woff2' ||
-    (format === 'web_kit_zip' && webKitFallbackFormat === 'ttf');
+    format === 'ttf' || format === 'woff2' || format === 'web_kit_zip';
 
   const formatBadgeText =
     format === 'ttf'
@@ -316,7 +314,7 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
               type="checkbox"
               checked={balanceSideBearings}
               onChange={(e) => setBalanceSideBearings(e.target.checked)}
-              className="w-4 h-4 mt-0.5 rounded accent-emerald-600 cursor-pointer shrink-0"
+              className="w-4 h-4 mt-0.5 rounded cursor-pointer shrink-0"
             />
             <span className={`text-[11px] leading-snug jp-wrap ${themeClasses.textPrimary}`}>
               文字の左右余白を均等にセンタリング補正（左寄り防止）
@@ -328,7 +326,7 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
               type="checkbox"
               checked={mergeOverlaps}
               onChange={(e) => setMergeOverlaps(e.target.checked)}
-              className="w-4 h-4 mt-0.5 rounded accent-emerald-600 cursor-pointer shrink-0"
+              className="w-4 h-4 mt-0.5 rounded cursor-pointer shrink-0"
             />
             <div className="flex flex-col min-w-0">
               <span className={`text-[11px] font-bold leading-snug jp-wrap ${themeClasses.textPrimary}`}>
@@ -346,7 +344,7 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
                 type="checkbox"
                 checked={includeLegacyKern}
                 onChange={(e) => setIncludeLegacyKern(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded accent-emerald-600 cursor-pointer shrink-0"
+                className="w-4 h-4 mt-0.5 rounded cursor-pointer shrink-0"
               />
               <div className="flex flex-col min-w-0">
                 <span className={`text-[11px] font-bold leading-snug jp-wrap ${themeClasses.textPrimary}`}>

@@ -77,14 +77,10 @@ function buildFaceVariantProject(project: FontProject, face: TtcFaceOption): Fon
   const baselineY = resolveBaselineY(project.metadata?.ascender, upm);
   const deltaUnits = face.weightDelta * emScale;
 
-  const glyphs: Record<number, GlyphData> = {};
-  for (const [k, raw] of Object.entries(project.glyphs || {})) {
-    const g = raw as GlyphData;
-    if (!g) continue;
+  const transformVariantGlyph = (g: GlyphData): GlyphData => {
     const baseContours = resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings);
     if (baseContours.length === 0) {
-      glyphs[Number(k)] = { ...g };
-      continue;
+      return { ...g };
     }
     let nextContours =
       face.weightDelta !== 0
@@ -94,13 +90,45 @@ function buildFaceVariantProject(project: FontProject, face: TtcFaceOption): Fon
       nextContours = applyItalicShear(nextContours, face.italicDeg, baselineY);
     }
     const bbox = getContoursBoundingBox(nextContours);
-    glyphs[Number(k)] = {
+    return {
       ...g,
       contours: nextContours,
       pixelData: undefined,
       vectorContoursBackup: undefined,
+      ...(face.weightDelta !== 0 || face.italicDeg !== 0 ? { componentRefs: undefined } : {}),
       lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
     };
+  };
+
+  const glyphs: Record<number, GlyphData> = {};
+  for (const [k, raw] of Object.entries(project.glyphs || {})) {
+    const g = raw as GlyphData;
+    if (!g) continue;
+    glyphs[Number(k)] = transformVariantGlyph(g);
+  }
+
+  let ivsVariants = project.ivsVariants;
+  if (project.ivsVariants) {
+    ivsVariants = {};
+    for (const [k, variant] of Object.entries(project.ivsVariants)) {
+      if (!variant?.glyph) {
+        if (variant) ivsVariants[k] = { ...variant };
+        continue;
+      }
+      ivsVariants[k] = {
+        ...variant,
+        glyph: transformVariantGlyph(variant.glyph),
+      };
+    }
+  }
+
+  let internalGlyphs = project.internalGlyphs;
+  if (project.internalGlyphs) {
+    internalGlyphs = {};
+    for (const [k, raw] of Object.entries(project.internalGlyphs)) {
+      if (!raw) continue;
+      internalGlyphs[k] = transformVariantGlyph(raw);
+    }
   }
 
   return {
@@ -112,6 +140,8 @@ function buildFaceVariantProject(project: FontProject, face: TtcFaceOption): Fon
       ...(face.italicDeg !== 0 ? { italicAngle: face.italicDeg } : {}),
     },
     glyphs,
+    ...(ivsVariants !== undefined ? { ivsVariants } : {}),
+    ...(internalGlyphs !== undefined ? { internalGlyphs } : {}),
   };
 }
 
@@ -278,7 +308,7 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
                 type="checkbox"
                 checked={checked}
                 onChange={(e) => setSelectedFaces((prev) => ({ ...prev, [f.id]: e.target.checked }))}
-                className="rounded accent-emerald-600 w-3.5 h-3.5"
+                className="rounded w-3.5 h-3.5"
               />
               <span>{f.label}</span>
             </label>
@@ -299,7 +329,7 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
             </div>
             <div className="w-full h-1 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
               <div
-                className="h-full bg-emerald-600 transition-[width] duration-150"
+                className="h-full bg-[var(--fcs-selection-color)] transition-[width] duration-150"
                 style={{ width: `${Math.max(0, Math.min(100, ttcProgress.percent))}%` }}
               />
             </div>

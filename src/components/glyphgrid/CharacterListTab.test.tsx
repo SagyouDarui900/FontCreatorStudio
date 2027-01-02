@@ -145,11 +145,19 @@ describe('characterListData', () => {
       'katakana',
       'alphabet',
       'fullwidth_alnum',
+      'latin_extended',
       'ascii_symbols',
       'symbols',
       'symbols_2',
       'symbols_3',
       'symbols_4',
+      'kyoiku',
+      'grade1',
+      'grade2',
+      'grade3',
+      'grade4',
+      'grade5',
+      'grade6',
       'joyo',
       'jinmeiyo',
       'jis_1',
@@ -161,6 +169,7 @@ describe('characterListData', () => {
       'vertical_forms',
       'ligature_forms',
       'hentaigana',
+      'compat_variants',
       'gaiji',
     ]);
   });
@@ -170,11 +179,19 @@ describe('characterListData', () => {
     expect(getCharacterListChars('katakana')).toHaveLength(90);
     expect(getCharacterListChars('alphabet')).toHaveLength(62);
     expect(getCharacterListChars('fullwidth_alnum')).toHaveLength(62);
+    expect(getCharacterListChars('latin_extended')).toHaveLength(190);
     expect(getCharacterListChars('ascii_symbols')).toHaveLength(33);
     expect(getCharacterListChars('symbols')).toHaveLength(85);
     expect(getCharacterListChars('symbols_2')).toHaveLength(506);
     expect(getCharacterListChars('symbols_3')).toHaveLength(459);
     expect(getCharacterListChars('symbols_4')).toHaveLength(140);
+    expect(getCharacterListChars('kyoiku')).toHaveLength(1026);
+    expect(getCharacterListChars('grade1')).toHaveLength(80);
+    expect(getCharacterListChars('grade2')).toHaveLength(160);
+    expect(getCharacterListChars('grade3')).toHaveLength(200);
+    expect(getCharacterListChars('grade4')).toHaveLength(202);
+    expect(getCharacterListChars('grade5')).toHaveLength(193);
+    expect(getCharacterListChars('grade6')).toHaveLength(191);
     expect(getCharacterListChars('joyo')).toHaveLength(2136);
     expect(getCharacterListChars('jinmeiyo')).toHaveLength(864);
     expect(getCharacterListChars('jis_1')).toHaveLength(2965);
@@ -185,6 +202,7 @@ describe('characterListData', () => {
     expect(getCharacterListChars('vertical_forms')).toHaveLength(27);
     expect(getCharacterListChars('ligature_forms')).toHaveLength(6);
     expect(getCharacterListChars('hentaigana')).toHaveLength(290);
+    expect(getCharacterListChars('compat_variants')).toHaveLength(141);
     expect(getCharacterListChars('gaiji')).toHaveLength(64);
     expect(getCharacterListChars('hiragana')[0].char).toBe('ぁ');
     expect(getCharacterListChars('alphabet')[0].char).toBe('0');
@@ -192,8 +210,9 @@ describe('characterListData', () => {
     expect(getCharacterListChars('symbols')[1].char).toBe('、');
     expect(getCharacterListChars('joyo')[0].char).toBe('亜');
 
-    // No duplicate code points across all symbol groups
+    // No duplicate code points across all symbol groups and extended Latin
     const allSymbolCodes = [
+      ...getCharacterListChars('latin_extended'),
       ...getCharacterListChars('ascii_symbols'),
       ...getCharacterListChars('symbols'),
       ...getCharacterListChars('symbols_2'),
@@ -201,6 +220,16 @@ describe('characterListData', () => {
       ...getCharacterListChars('symbols_4'),
     ].map((c) => c.code);
     expect(new Set(allSymbolCodes).size).toBe(allSymbolCodes.length);
+
+    // Extended Latin and Compat Variants name/NFC search
+    const latinExt = getCharacterListChars('latin_extended');
+    const acuteMatches = filterCharacterListChars(latinExt, 'アキュート').map((c) => c.char);
+    expect(acuteMatches).toContain('É');
+    expect(acuteMatches).toContain('é');
+
+    const compat = getCharacterListChars('compat_variants');
+    expect(filterCharacterListChars(compat, '立つ崎').map((c) => c.char)).toContain('﨑');
+    expect(filterCharacterListChars(compat, '神').map((c) => c.char)).toContain('神');
 
     // Newly added basic/practical characters are present
     const sym2Codes = new Set(getCharacterListChars('symbols_2').map((c) => c.code));

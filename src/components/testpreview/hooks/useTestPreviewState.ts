@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { isLightTheme } from '../../../utils/theme';
+import { getThemeClasses, isLightTheme } from '../../../utils/theme';
 import { isEffectivePixelFontProject } from '../../../utils/glyphCompletion';
 import { TestPreviewModalProps } from '../types';
 import { useIsTopModal } from '../../modals/ModalStackFrame';
@@ -73,6 +73,7 @@ export function useTestPreviewState(
   // active (M1).
   const isPixelProject = useMemo(() => isEffectivePixelFontProject(project), [project]);
   const isLight = isLightTheme(theme);
+  const themeClasses = useMemo(() => getThemeClasses(theme), [theme]);
   const isTopModal = useIsTopModal();
 
   const persisted = useTestPreviewPersistedFields({
@@ -85,8 +86,6 @@ export function useTestPreviewState(
     isOpen,
     onClose,
     isTopModal,
-    writingMode: persisted.writingMode,
-    isWaterfall: persisted.isWaterfall,
   });
 
   const compiler = useTestPreviewCompiler({
@@ -177,7 +176,6 @@ export function useTestPreviewState(
     setAdjustScaleY: persisted.setAdjustScaleY,
     isAspectLocked: persisted.isAspectLocked,
     setIsAspectLocked: persisted.setIsAspectLocked,
-    handleVerticalWheel: layout.handleVerticalWheel,
     isSideAdjusterOpen: layout.isSideAdjusterOpen,
     setIsSideAdjusterOpen: layout.setIsSideAdjusterOpen,
     leftSidebarWidth: layout.leftSidebarWidth,
@@ -217,6 +215,7 @@ export function useTestPreviewState(
     setMobileTab: layout.setMobileTab,
     isMobileScreen: layout.isMobileScreen,
     isLight,
+    themeClasses,
     handleBatchCenterAll: glyphAdjust.handleBatchCenterAll,
     getGlyphMetric: glyphAdjust.getGlyphMetric,
     handleApplyTransformToGlyph: glyphAdjust.handleApplyTransformToGlyph,

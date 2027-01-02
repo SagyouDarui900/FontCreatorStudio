@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ToastAction, ToastMessage } from '../components/Toast';
 import type { UserPreferences } from '../types/preferences';
 import { UI_FONT_FAMILY_STACKS } from '../utils/userPreferences';
-import { computeAccentContrast } from '../utils/appPreferences';
+import { computeAccentContrast, computeAccessibleAccentText } from '../utils/appPreferences';
 
 /**
  * Sync UI font family, root font size, and custom accent CSS variables to `document.documentElement`.
@@ -22,10 +22,20 @@ export function useApplyUiPreferences(preferences: UserPreferences): void {
         '--fcs-custom-accent-contrast',
         computeAccentContrast(preferences.customAccentColor)
       );
+      root.style.setProperty(
+        '--fcs-custom-accent-text-light',
+        computeAccessibleAccentText(preferences.customAccentColor, 'light')
+      );
+      root.style.setProperty(
+        '--fcs-custom-accent-text-dark',
+        computeAccessibleAccentText(preferences.customAccentColor, 'dark')
+      );
     } else {
       root.removeAttribute('data-custom-accent');
       root.style.removeProperty('--fcs-custom-accent');
       root.style.removeProperty('--fcs-custom-accent-contrast');
+      root.style.removeProperty('--fcs-custom-accent-text-light');
+      root.style.removeProperty('--fcs-custom-accent-text-dark');
     }
   }, [
     preferences.uiFontFamily,

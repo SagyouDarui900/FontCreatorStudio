@@ -14,6 +14,7 @@ import {
   FlipVertical,
 } from 'lucide-react';
 import { CustomPart, PathContour, ToolMode, ShapeType } from '../../types';
+import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 import { RadicalMobileShapeMenu, RadicalShapeToolButton } from './RadicalShapeToolDropdown';
 import { RadicalWatermarkPickerPopover } from './RadicalWatermarkControls';
 import { RadicalToolbarViewControls } from './RadicalToolbarViewControls';
@@ -26,6 +27,7 @@ export interface RadicalCanvasToolbarProps {
   showShapeMenu: boolean;
   setShowShapeMenu: React.Dispatch<React.SetStateAction<boolean>>;
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   isAutoUnionMode: boolean;
   setIsAutoUnionMode: (mode: boolean) => void;
   notify: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -75,6 +77,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   showShapeMenu,
   setShowShapeMenu,
   isLight,
+  themeClasses,
   isAutoUnionMode,
   setIsAutoUnionMode,
   notify,
@@ -115,10 +118,13 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   handleClearCanvas,
   activePart,
 }) => {
+  const tc = themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
+  const inactiveToolClass = `${tc.textMuted} ${tc.activeToolHover}`;
+
   return (
     <div
-      className={`px-2 sm:px-2.5 py-1 border-b shrink-0 min-w-0 relative z-10 max-sm:z-40 ${
-        isLight ? "bg-[var(--fcs-surface-card)] border-stone-200/60" : "bg-[var(--fcs-surface)] border-stone-800/60"
+      className={`px-2 sm:px-2.5 py-1 border-b shrink-0 min-w-0 relative z-10 max-sm:z-40 ${tc.border} ${
+        isLight ? "bg-[var(--fcs-surface-card)]" : "bg-[var(--fcs-surface)]"
       }`}
     >
       <div
@@ -137,13 +143,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <button
             onClick={() => setToolMode('select')}
             className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              toolMode === 'select'
-                ? isLight
-                  ? 'bg-emerald-800 text-white font-bold '
-                  : 'bg-emerald-600 text-white font-bold '
-                : isLight
-                ? 'hover:bg-emerald-100 text-stone-700'
-                : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+              toolMode === 'select' ? tc.activeTool : inactiveToolClass
             }`}
             title="選択・ノード編集 (V)"
           >
@@ -154,13 +154,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <button
             onClick={() => setToolMode('pen')}
             className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              toolMode === 'pen'
-                ? isLight
-                  ? 'bg-emerald-800 text-white font-bold '
-                  : 'bg-emerald-600 text-white font-bold '
-                : isLight
-                ? 'hover:bg-emerald-100 text-stone-700'
-                : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+              toolMode === 'pen' ? tc.activeTool : inactiveToolClass
             }`}
             title="ベジェペンツール (P)"
           >
@@ -171,13 +165,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <button
             onClick={() => setToolMode('brush')}
             className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              toolMode === 'brush'
-                ? isLight
-                  ? 'bg-emerald-800 text-white font-bold '
-                  : 'bg-emerald-600 text-white font-bold '
-                : isLight
-                ? 'hover:bg-emerald-100 text-stone-700'
-                : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+              toolMode === 'brush' ? tc.activeTool : inactiveToolClass
             }`}
             title="手書き筆・ストローク加筆 (B)"
           >
@@ -194,18 +182,13 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
             showShapeMenu={showShapeMenu}
             setShowShapeMenu={setShowShapeMenu}
             isLight={isLight}
+            themeClasses={tc}
           />
 
           <button
             onClick={() => setToolMode('eraser')}
             className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              toolMode === 'eraser'
-                ? isLight
-                  ? 'bg-emerald-800 text-white font-bold '
-                  : 'bg-emerald-600 text-white font-bold '
-                : isLight
-                ? 'hover:bg-emerald-100 text-stone-700'
-                : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+              toolMode === 'eraser' ? tc.activeTool : inactiveToolClass
             }`}
             title="消しゴム (E)"
           >
@@ -216,13 +199,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <button
             onClick={() => setToolMode('hand')}
             className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              toolMode === 'hand'
-                ? isLight
-                  ? 'bg-emerald-800 text-white font-bold '
-                  : 'bg-emerald-600 text-white font-bold '
-                : isLight
-                ? 'hover:bg-emerald-100 text-stone-700'
-                : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
+              toolMode === 'hand' ? tc.activeTool : inactiveToolClass
             }`}
             title="手のひら・画面移動 (H)"
           >
@@ -232,7 +209,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
         </div>
 
         {/* Auto-Union Toggle & Pathfinder Section */}
-        <div className="flex items-center space-x-1 border-l pl-1.5 sm:pl-2 ml-0.5 sm:ml-1 border-stone-300 dark:border-stone-700 shrink-0">
+        <div className={`flex items-center space-x-1 border-l pl-1.5 sm:pl-2 ml-0.5 sm:ml-1 ${tc.border} shrink-0`}>
           {/* Auto-Union Mode Toggle Switch */}
           <button
             onClick={() => {
@@ -247,41 +224,29 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
             }}
             className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center space-x-1.5 transition-colors shrink-0 border ${
               isAutoUnionMode
-                ? isLight
-                  ? 'bg-emerald-700 text-white border-emerald-800 ring-1 ring-emerald-500/40 font-bold'
-                  : 'bg-emerald-600 text-white border-emerald-500 ring-1 ring-emerald-400/40 font-bold'
-                : isLight
-                ? 'bg-[var(--fcs-surface-card)] border-stone-200 text-stone-600 hover:bg-stone-50'
-                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
+                ? `${tc.activeTool} ${tc.accentBorder}`
+                : `bg-[var(--fcs-surface-card)] ${tc.border} ${tc.textMuted} ${tc.activeToolHover}`
             }`}
             title="【合体モード】ONのとき、手書きブラシや図形追加時に既存の部首パーツと自動的にブーリアン結合（合体）して一体化します"
           >
-            <Layers className={`w-3.5 h-3.5 ${isAutoUnionMode ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
+            <Layers className={`w-3.5 h-3.5 ${isAutoUnionMode ? '' : tc.accentText}`} />
             <span className="text-[11px] font-bold">合体: {isAutoUnionMode ? 'ON' : 'OFF'}</span>
           </button>
 
           <button
             onClick={handleUnionPart}
             disabled={!activePart || activePart.contours.length === 0}
-            className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              isLight
-                ? 'bg-emerald-50 text-emerald-950 border border-emerald-300 hover:bg-emerald-100 disabled:opacity-30'
-                : 'bg-[var(--fcs-surface-card)] text-emerald-300 border border-emerald-800 hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30'
-            }`}
+            className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 border disabled:opacity-30 ${tc.accentBadge} ${tc.activeToolHover}`}
             title="【重なり合体】交差・重なり合うストロークを1つの輪郭に合体し、白抜けを解消します"
           >
-            <Wand2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <Wand2 className={`w-3.5 h-3.5 ${tc.accentText}`} />
             <span className="hidden xl:inline">手動合体</span>
           </button>
 
           <button
             onClick={handleNormalizeWinding}
             disabled={!activePart || activePart.contours.length === 0}
-            className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              isLight
-                ? 'bg-[var(--fcs-surface-card)] border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-30'
-                : 'bg-[var(--fcs-surface-card)] border border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30'
-            }`}
+            className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 border disabled:opacity-30 bg-[var(--fcs-surface-card)] ${tc.border} ${tc.textPrimary} ${tc.activeToolHover}`}
             title="【向き統一】フォント規格に準拠して外側輪郭と穴あき輪郭のWinding方向を自動修正"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -291,23 +256,17 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <button
             onClick={handleSimplifyPart}
             disabled={!activePart || activePart.contours.length === 0}
-            className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
-              isLight
-                ? 'bg-[var(--fcs-surface-card)] border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-30'
-                : 'bg-[var(--fcs-surface-card)] border border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30'
-            }`}
+            className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 border disabled:opacity-30 bg-[var(--fcs-surface-card)] ${tc.border} ${tc.textPrimary} ${tc.activeToolHover}`}
             title="【パス単純化】余分なアンカーポイントを削減して滑らかな曲線に最適化"
           >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <Sparkles className={`w-3.5 h-3.5 ${tc.accentText}`} />
             <span className="hidden xl:inline">単純化</span>
           </button>
 
           <button
             onClick={handleCenterPartInCanvas}
             disabled={!activePart || activePart.contours.length === 0}
-            className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
-              isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
-            }`}
+            className={`p-1.5 rounded text-xs transition-colors shrink-0 ${tc.textPrimary} ${tc.activeToolHover}`}
             title="パーツをキャンバス中央(500,500)に配置"
           >
             <Move className="w-3.5 h-3.5" />
@@ -316,9 +275,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <button
             onClick={handleFlipHPart}
             disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
-            className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
-              isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
-            }`}
+            className={`p-1.5 rounded text-xs transition-colors shrink-0 ${tc.textPrimary} ${tc.activeToolHover}`}
             title="左右反転"
           >
             <FlipHorizontal className="w-3.5 h-3.5" />
@@ -327,9 +284,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <button
             onClick={handleFlipVPart}
             disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
-            className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
-              isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
-            }`}
+            className={`p-1.5 rounded text-xs transition-colors shrink-0 ${tc.textPrimary} ${tc.activeToolHover}`}
             title="上下反転"
           >
             <FlipVertical className="w-3.5 h-3.5" />
@@ -339,6 +294,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
         {/* Undo / Redo, Zoom & Guide Toggles */}
         <RadicalToolbarViewControls
           isLight={isLight}
+          themeClasses={tc}
           zoom={zoom}
           setZoom={setZoom}
           handleZoomStep={handleZoomStep}
@@ -380,11 +336,13 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           setActiveShapeType={setActiveShapeType}
           setShowShapeMenu={setShowShapeMenu}
           isLight={isLight}
+          themeClasses={tc}
         />
       )}
       {showWatermarkPicker && (
         <RadicalWatermarkPickerPopover
           isLight={isLight}
+          themeClasses={tc}
           activePart={activePart}
           relatedKanjiList={relatedKanjiList}
           watermarkChar={watermarkChar}

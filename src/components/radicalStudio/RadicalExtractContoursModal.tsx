@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { X } from 'lucide-react';
 import { GlyphData, PathContour } from '../../types';
-import { getThemeClasses } from '../../utils/theme';
+import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
@@ -9,6 +9,7 @@ interface RadicalExtractContoursModalProps {
   isOpen: boolean;
   onClose: () => void;
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   glyphs: GlyphData[];
   onExtractFromGlyph: (glyph: GlyphData) => void;
   contoursToSvgPath: (contours: PathContour[]) => string;
@@ -19,12 +20,13 @@ export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalPr
   isOpen,
   onClose,
   isLight,
+  themeClasses: propThemeClasses,
   glyphs,
   onExtractFromGlyph,
   unitsPerEm = 1000,
 }) => {
   const [extractSearch, setExtractSearch] = useState<string>('');
-  const themeClasses = getThemeClasses(isLight ? 'light' : 'dark');
+  const themeClasses = propThemeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
 

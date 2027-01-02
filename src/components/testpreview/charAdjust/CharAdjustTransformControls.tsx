@@ -36,24 +36,33 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
     setAdjustScaleY,
     isAspectLocked,
     setIsAspectLocked,
-    isLight,
     handleAutoCenterGlyph,
     handleJumpToMainEditor,
+    themeClasses,
   } = state;
+
+  const sectionCardCls =
+    'p-3 rounded-xl border bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]';
+  const stepperBtnCls =
+    'h-6 w-6 inline-flex items-center justify-center rounded border border-[var(--fcs-border-strong)] bg-[var(--fcs-surface-card)] text-[var(--fcs-text)] text-xs font-bold hover:bg-[var(--fcs-surface-hover)] transition-colors shrink-0 select-none cursor-pointer';
+  const numInputCls =
+    'w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-[var(--fcs-text)]';
+  const chipBtnCls =
+    'shrink-0 h-6 px-2 inline-flex items-center justify-center rounded border border-[var(--fcs-border-strong)] bg-[var(--fcs-surface-card)] text-[var(--fcs-text)] hover:bg-[var(--fcs-surface-hover)] transition-colors cursor-pointer text-[10.5px] whitespace-nowrap font-mono';
 
   return (
     <>
       {/* 1. Coordinate Position Offset (座標位置 X / Y) */}
-      <div className={`p-3 rounded-xl border ${isLight ? 'bg-emerald-50/50 border-emerald-200' : 'bg-emerald-950/30 border-emerald-900/60'}`}>
+      <div className={sectionCardCls}>
         <div className="flex items-center justify-between mb-2">
-          <span className="font-bold text-xs flex items-center space-x-1 text-emerald-900 dark:text-emerald-200">
+          <span className="font-bold text-xs flex items-center space-x-1 text-[var(--fcs-text)]">
             <span>位置オフセット (X/Y)</span>
           </span>
           <div className="flex items-center space-x-1">
             <button
               type="button"
               onClick={handleAutoCenterGlyph}
-              className="h-6 px-2 inline-flex items-center justify-center rounded border border-emerald-400 bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 text-xs font-bold hover:bg-emerald-200 transition-colors"
+              className={`h-6 px-2 inline-flex items-center justify-center rounded border text-xs font-bold hover:opacity-90 transition-colors cursor-pointer ${themeClasses.accentBadge}`}
               title="文字をEM枠中央に自動整列"
             >
               中央整列
@@ -61,7 +70,7 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
             <button
               type="button"
               onClick={() => { setAdjustDx(0); setAdjustDy(0); }}
-              className="h-6 px-2 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-mono transition-colors"
+              className="h-6 px-2 inline-flex items-center justify-center rounded border border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-[var(--fcs-text)] text-xs font-mono transition-colors cursor-pointer"
               title="位置を0リセット"
             >
               0
@@ -78,32 +87,32 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
               <button
                 type="button"
                 aria-label="X位置を-5U移動"
-                onClick={() => setAdjustDx((prev) => Math.max(-200, prev - 5))}
+                onClick={() => setAdjustDx((prev) => Math.max(ADJUST_OFFSET_MIN, prev - 5))}
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+                className={stepperBtnCls}
                 title="-5 U"
               >
                 -
               </button>
               <input
                 type="range"
-                min={-200}
-                max={200}
+                min={ADJUST_OFFSET_MIN}
+                max={ADJUST_OFFSET_MAX}
                 aria-label="X位置オフセット スライダー"
                 value={adjustDx}
                 onChange={(e) => setAdjustDx(Number(e.target.value))}
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
+                className="flex-1 cursor-pointer h-3 touch-none relative z-10"
               />
               <button
                 type="button"
                 aria-label="X位置を+5U移動"
-                onClick={() => setAdjustDx((prev) => Math.min(200, prev + 5))}
+                onClick={() => setAdjustDx((prev) => Math.min(ADJUST_OFFSET_MAX, prev + 5))}
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+                className={stepperBtnCls}
                 title="+5 U"
               >
                 +
@@ -116,11 +125,9 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
                 clamp={clampAdjustOffset}
                 onCommit={(val) => setAdjustDx(val)}
                 ariaLabel="X位置オフセット (U)"
-                className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                  isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
-                }`}
+                className={numInputCls}
               />
-              <span className="text-[10px] text-stone-500 font-mono shrink-0" title="フォント単位 (UPM単位)">U</span>
+              <span className="text-[10px] text-[var(--fcs-text-muted)] font-mono shrink-0" title="フォント単位 (UPM単位)">U</span>
             </div>
 
             {/* Direct Input & Slider Y */}
@@ -129,32 +136,32 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
               <button
                 type="button"
                 aria-label="Y位置を-5U移動"
-                onClick={() => setAdjustDy((prev) => Math.max(-200, prev - 5))}
+                onClick={() => setAdjustDy((prev) => Math.max(ADJUST_OFFSET_MIN, prev - 5))}
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+                className={stepperBtnCls}
                 title="-5 U"
               >
                 -
               </button>
               <input
                 type="range"
-                min={-200}
-                max={200}
+                min={ADJUST_OFFSET_MIN}
+                max={ADJUST_OFFSET_MAX}
                 aria-label="Y位置オフセット スライダー"
                 value={adjustDy}
                 onChange={(e) => setAdjustDy(Number(e.target.value))}
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
+                className="flex-1 cursor-pointer h-3 touch-none relative z-10"
               />
               <button
                 type="button"
                 aria-label="Y位置を+5U移動"
-                onClick={() => setAdjustDy((prev) => Math.min(200, prev + 5))}
+                onClick={() => setAdjustDy((prev) => Math.min(ADJUST_OFFSET_MAX, prev + 5))}
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+                className={stepperBtnCls}
                 title="+5 U"
               >
                 +
@@ -167,17 +174,15 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
                 clamp={clampAdjustOffset}
                 onCommit={(val) => setAdjustDy(val)}
                 ariaLabel="Y位置オフセット (U)"
-                className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                  isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
-                }`}
+                className={numInputCls}
               />
-              <span className="text-[10px] text-stone-500 font-mono shrink-0" title="フォント単位 (UPM単位)">U</span>
+              <span className="text-[10px] text-[var(--fcs-text-muted)] font-mono shrink-0" title="フォント単位 (UPM単位)">U</span>
             </div>
 
             {/* Micro adjustment button rows for X and Y */}
-            <div className="space-y-1.5 pt-1.5 border-t border-emerald-200/50 dark:border-emerald-900/40 text-[10px]">
+            <div className="space-y-1.5 pt-1.5 border-t border-[var(--fcs-border)] text-[10px]">
               <div className="flex items-center justify-between">
-                <span className="text-stone-500 font-semibold shrink-0 text-[11px]">X微調整:</span>
+                <span className="text-[var(--fcs-text-muted)] font-semibold shrink-0 text-[11px]">X微調整:</span>
                 <div className="flex items-center space-x-1 font-mono overflow-x-auto no-scrollbar py-0.5">
                   {[-20, -10, -1, 1, 10, 20].map((val) => (
                     <button
@@ -186,7 +191,7 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
                       onClick={() => setAdjustDx((prev) => clampAdjustOffset(prev + val))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
-                      className="shrink-0 h-6 px-2 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer text-[10.5px] whitespace-nowrap font-mono"
+                      className={chipBtnCls}
                       title={`X座標 ${val > 0 ? '+' : ''}${val}`}
                     >
                       {val > 0 ? `+${val}` : val}
@@ -195,7 +200,7 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-stone-500 font-semibold shrink-0 text-[11px]">Y微調整:</span>
+                <span className="text-[var(--fcs-text-muted)] font-semibold shrink-0 text-[11px]">Y微調整:</span>
                 <div className="flex items-center space-x-1 font-mono overflow-x-auto no-scrollbar py-0.5">
                   {[-20, -10, -1, 1, 10, 20].map((val) => (
                     <button
@@ -204,7 +209,7 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
                       onClick={() => setAdjustDy((prev) => clampAdjustOffset(prev + val))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
-                      className="shrink-0 h-6 px-2 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer text-[10.5px] whitespace-nowrap font-mono"
+                      className={chipBtnCls}
                       title={`Y座標 ${val > 0 ? '+' : ''}${val}`}
                     >
                       {val > 0 ? `+${val}` : val}
@@ -218,9 +223,9 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
       </div>
 
       {/* 2. Scale & Aspect Ratio (拡縮・縦横比) */}
-      <div className={`p-3 rounded-xl border ${isLight ? 'bg-emerald-50/50 border-emerald-200' : 'bg-emerald-950/30 border-emerald-900/60'}`}>
+      <div className={sectionCardCls}>
         <div className="flex items-center justify-between mb-2">
-          <span className="font-bold text-xs flex items-center space-x-1 text-emerald-900 dark:text-emerald-200">
+          <span className="font-bold text-xs flex items-center space-x-1 text-[var(--fcs-text)]">
             <span>拡大縮小 & 縦横比</span>
           </span>
           <button
@@ -229,8 +234,8 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
             onClick={() => setIsAspectLocked(!isAspectLocked)}
             className={`h-6 px-2 rounded border inline-flex items-center space-x-1 text-[10.5px] transition-colors cursor-pointer ${
               isAspectLocked
-                ? 'bg-emerald-700 text-white border-emerald-700 font-bold'
-                : 'border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                ? `${themeClasses.activeTool} border-transparent font-bold`
+                : 'border-[var(--fcs-border-strong)] text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
             }`}
             title="縦横比固定切替"
           >
@@ -247,21 +252,21 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
               type="button"
               aria-label="幅倍率を-5%"
               onClick={() => {
-                const val = Math.max(40, adjustScaleX - 5);
+                const val = Math.max(ADJUST_SCALE_MIN, adjustScaleX - 5);
                 setAdjustScaleX(val);
                 if (isAspectLocked) setAdjustScaleY(val);
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+              className={stepperBtnCls}
               title="-5%"
             >
               -
             </button>
             <input
               type="range"
-              min={40}
-              max={200}
+              min={ADJUST_SCALE_MIN}
+              max={ADJUST_SCALE_MAX}
               aria-label="幅倍率 スライダー"
               value={adjustScaleX}
               onChange={(e) => {
@@ -271,19 +276,19 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
+              className="flex-1 cursor-pointer h-3 touch-none relative z-10"
             />
             <button
               type="button"
               aria-label="幅倍率を+5%"
               onClick={() => {
-                const val = Math.min(200, adjustScaleX + 5);
+                const val = Math.min(ADJUST_SCALE_MAX, adjustScaleX + 5);
                 setAdjustScaleX(val);
                 if (isAspectLocked) setAdjustScaleY(val);
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+              className={stepperBtnCls}
               title="+5%"
             >
               +
@@ -299,11 +304,9 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
                 if (isAspectLocked) setAdjustScaleY(val);
               }}
               ariaLabel="幅倍率 (%)"
-              className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
-              }`}
+              className={numInputCls}
             />
-            <span className="text-[10px] text-stone-500 font-mono shrink-0">%</span>
+            <span className="text-[10px] text-[var(--fcs-text-muted)] font-mono shrink-0">%</span>
           </div>
 
           {/* Height % Slider + Number Input + Stepper */}
@@ -313,21 +316,21 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
               type="button"
               aria-label="高さ倍率を-5%"
               onClick={() => {
-                const val = Math.max(40, adjustScaleY - 5);
+                const val = Math.max(ADJUST_SCALE_MIN, adjustScaleY - 5);
                 setAdjustScaleY(val);
                 if (isAspectLocked) setAdjustScaleX(val);
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+              className={stepperBtnCls}
               title="-5%"
             >
               -
             </button>
             <input
               type="range"
-              min={40}
-              max={200}
+              min={ADJUST_SCALE_MIN}
+              max={ADJUST_SCALE_MAX}
               aria-label="高さ倍率 スライダー"
               value={adjustScaleY}
               onChange={(e) => {
@@ -337,19 +340,19 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
+              className="flex-1 cursor-pointer h-3 touch-none relative z-10"
             />
             <button
               type="button"
               aria-label="高さ倍率を+5%"
               onClick={() => {
-                const val = Math.min(200, adjustScaleY + 5);
+                const val = Math.min(ADJUST_SCALE_MAX, adjustScaleY + 5);
                 setAdjustScaleY(val);
                 if (isAspectLocked) setAdjustScaleX(val);
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="h-6 w-6 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0 select-none cursor-pointer"
+              className={stepperBtnCls}
               title="+5%"
             >
               +
@@ -365,24 +368,22 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
                 if (isAspectLocked) setAdjustScaleX(val);
               }}
               ariaLabel="高さ倍率 (%)"
-              className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
-              }`}
+              className={numInputCls}
             />
-            <span className="text-[10px] text-stone-500 font-mono shrink-0">%</span>
+            <span className="text-[10px] text-[var(--fcs-text-muted)] font-mono shrink-0">%</span>
           </div>
 
-          <div className="flex items-center justify-between pt-1 border-t border-emerald-200/50 dark:border-emerald-900/40">
+          <div className="flex items-center justify-between pt-1 border-t border-[var(--fcs-border)]">
             <div className="flex items-center space-x-1 font-mono overflow-x-auto no-scrollbar py-0.5">
               {[85, 90, 95, 100, 105, 110, 115].map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => { setAdjustScaleX(s); setAdjustScaleY(s); }}
-                  className={`shrink-0 h-6 px-2 inline-flex items-center justify-center rounded text-[10.5px] font-mono border whitespace-nowrap ${
+                  className={`shrink-0 h-6 px-2 inline-flex items-center justify-center rounded text-[10.5px] font-mono border whitespace-nowrap cursor-pointer ${
                     adjustScaleX === s && adjustScaleY === s
-                      ? 'bg-emerald-700 text-white border-emerald-700 font-bold'
-                      : 'border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'
+                      ? `${themeClasses.activeTool} border-transparent font-bold`
+                      : 'border-[var(--fcs-border-strong)] bg-[var(--fcs-surface-card)] text-[var(--fcs-text)] hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                 >
                   {s}%
@@ -392,7 +393,7 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
             <button
               type="button"
               onClick={() => { setAdjustScaleX(100); setAdjustScaleY(100); }}
-              className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 ml-2 font-semibold"
+              className={`text-[11px] hover:underline shrink-0 ml-2 font-semibold cursor-pointer ${themeClasses.accentText}`}
             >
               等倍
             </button>
@@ -405,7 +406,7 @@ export const CharAdjustPositionAndScale: React.FC<CharAdjustPositionAndScaleProp
         <button
           type="button"
           onClick={handleJumpToMainEditor}
-          className="w-full py-2 px-2.5 rounded-lg text-xs font-bold border flex items-center justify-center space-x-1.5 transition-colors border-emerald-600 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950"
+          className={`w-full py-2 px-2.5 rounded-lg text-xs font-bold border flex items-center justify-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.accentBorder} ${themeClasses.accentText} hover:bg-[var(--fcs-surface-hover)]`}
           title="この文字をメインキャンバスで開いて本格パス編集を行います"
         >
           <ExternalLink className="w-3.5 h-3.5" />
@@ -435,6 +436,7 @@ export const CharAdjustFooter: React.FC<CharAdjustFooterProps> = ({ state, charL
     setAdjustScaleY,
     setMobileTab,
     handleApplyTransformToGlyph,
+    themeClasses,
   } = state;
 
   const isDisabled =
@@ -450,8 +452,8 @@ export const CharAdjustFooter: React.FC<CharAdjustFooterProps> = ({ state, charL
         disabled={isDisabled}
         className={`w-full py-2.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors ${
           isDisabled
-            ? 'bg-stone-200 dark:bg-stone-800 text-stone-400 cursor-not-allowed'
-            : 'bg-emerald-600 hover:bg-emerald-500 text-white active:scale-98 shadow-sm'
+            ? 'bg-[var(--fcs-surface-inset)] text-[var(--fcs-text-muted)] opacity-60 cursor-not-allowed'
+            : `${themeClasses.accentBtn} active:scale-98 shadow-sm cursor-pointer`
         }`}
       >
         <Save className="w-4 h-4" />
@@ -471,7 +473,7 @@ export const CharAdjustFooter: React.FC<CharAdjustFooterProps> = ({ state, charL
             setAdjustScaleX(100);
             setAdjustScaleY(100);
           }}
-          className="flex-1 py-2 px-2 rounded-lg text-xs font-medium border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 transition-colors text-center"
+          className="flex-1 py-2 px-2 rounded-lg text-xs font-medium border border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-[var(--fcs-text)] transition-colors text-center cursor-pointer"
         >
           微調整をリセット
         </button>
@@ -479,7 +481,7 @@ export const CharAdjustFooter: React.FC<CharAdjustFooterProps> = ({ state, charL
         <button
           type="button"
           onClick={() => setMobileTab('preview')}
-          className="md:hidden flex-1 py-2 px-2 rounded-lg text-xs font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-200 transition-colors text-center"
+          className={`md:hidden flex-1 py-2 px-2 rounded-lg text-xs font-bold border hover:opacity-90 transition-colors text-center cursor-pointer ${themeClasses.accentBadge}`}
         >
           プレビュー確認
         </button>

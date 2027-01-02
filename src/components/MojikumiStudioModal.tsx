@@ -136,7 +136,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                 className={`hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
                 title="縦書き・合字・palt設定モーダルを開く"
               >
-                <Type className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Type className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
                 <span>縦書き・合字設定</span>
               </button>
             )}
@@ -148,14 +148,10 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   onClose();
                   onOpenTestPreview();
                 }}
-                className={`hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
-                  isLight
-                    ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-950'
-                    : 'bg-emerald-950/70 hover:bg-emerald-900 border-emerald-700 text-emerald-200'
-                }`}
+                className={`hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${themeClasses.accentBadge} ${themeClasses.accentBorder} ${themeClasses.activeToolHover}`}
                 title="フォント試し打ち・字形調整モーダルへ移動"
               >
-                <Play className="w-3.5 h-3.5 fill-current text-emerald-600 dark:text-emerald-400" />
+                <Play className={`w-3.5 h-3.5 fill-current ${themeClasses.accentText}`} />
                 <span>字形試し打ちへ</span>
               </button>
             )}
@@ -305,7 +301,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
             onUpdateCustomRule={state.handleUpdateCustomRule}
           />
 
-          <MojikumiPreviewViewport isLight={isLight} state={state} />
+          <MojikumiPreviewViewport isLight={isLight} themeClasses={themeClasses} state={state} />
         </div>
       </div>
     </div>

@@ -22,6 +22,7 @@ function BrushHarness({
     gridSettings?: GridSettings;
     pressureSensitivity?: 'high' | 'normal' | 'low' | 'off';
     brushStyle?: 'brush' | 'signpen' | 'sumi' | 'marker';
+    stabilizerStrength?: number;
   };
 }) {
   const [contours, setContours] = React.useState<PathContour[]>([]);
@@ -35,6 +36,7 @@ function BrushHarness({
     brushStyle: options?.brushStyle ?? 'brush',
     pressureSensitivity: options?.pressureSensitivity ?? 'off',
     smoothingIntensity: 50,
+    stabilizerStrength: options?.stabilizerStrength ?? 0,
     zoom,
     autoUnionBrush,
     customGuidelines: options?.customGuidelines,
@@ -57,6 +59,7 @@ function renderBrush(
     gridSettings?: GridSettings;
     pressureSensitivity?: 'high' | 'normal' | 'low' | 'off';
     brushStyle?: 'brush' | 'signpen' | 'sumi' | 'marker';
+    stabilizerStrength?: number;
   }
 ) {
   const store: { current: any; contours?: PathContour[] } = { current: null };
@@ -832,6 +835,113 @@ describe('useBrushDrawing (straight-mode rAF race, pointerType, glyph reset, zoo
       for (let i = 1; i < pressures.length; i++) {
         expect(Math.abs(pressures[i] - pressures[i - 1])).toBeLessThan(0.04);
       }
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('useBrushDrawing (stabilizer catch-up & pointerup accuracy)', () => {
+  it('catches up to the actual pointerup location when stabilizerStrength > 0', async () => {
+    const { store, cleanup } = renderBrush(1, false, {
+      brushStyle: 'marker',
+      stabilizerStrength: 100, // 42px lazy-string slack
+    });
+    try {
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ pointerType: 'pen', clientX: 100, clientY: 300, timeStamp: 1000 }),
+          { x: 100, y: 300 }
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ pointerType: 'pen', clientX: 180, clientY: 300, timeStamp: 1016 })
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ pointerType: 'pen', clientX: 250, clientY: 300, timeStamp: 1032 })
+        );
+      });
+      await flushRaf();
+      // Without catch-up, anchor stalled around x = 250 - 42 = 208
+      const preUpTail = store.current.brushStrokePointsRef.current[
+        store.current.brushStrokePointsRef.current.length - 1
+      ];
+      expect(preUpTail.x).toBeLessThan(215);
+
+      act(() => {
+        store.current.handleBrushPointerUp(
+          fakePointerEvent({ pointerType: 'pen', clientX: 250, clientY: 300, timeStamp: 1048 })
+        );
+      });
+      expect(store.contours).toHaveLength(1);
+      // After catch-up + end round cap (~20px), outline must reach ~270 (well past 250)
+      const maxX = Math.max(...store.contours![0].nodes.map((n: any) => n.x));
+      expect(maxX).toBeGreaterThan(260);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('commits a mouse stroke ending right at the pointerup coordinate instead of pulling 25% short', async () => {
+    const { store, cleanup } = renderBrush(1, false, { brushStyle: 'marker' });
+    try {
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 100, clientY: 300, timeStamp: 1000 }),
+          { x: 100, y: 300 }
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 140, clientY: 300, timeStamp: 1016 })
+        );
+      });
+      await flushRaf();
+      act(() => {
+        store.current.handleBrushPointerUp(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 200, clientY: 300, timeStamp: 1032 })
+        );
+      });
+      expect(store.contours).toHaveLength(1);
+      // Half-width is 20 -> exact endpoint 200 extends to ~220 (previously pulled to ~182 -> ~202)
+      const maxX = Math.max(...store.contours![0].nodes.map((n: any) => n.x));
+      expect(maxX).toBeGreaterThan(215);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('resolves self-intersections on the first stroke too when autoUnionBrush is enabled', async () => {
+    const { store, cleanup } = renderBrush(1, true, { brushStyle: 'marker' });
+    try {
+      // Draw a crossing figure-8 / loop in stroke #1
+      const pathPts: Array<[number, number]> = [
+        [200, 200],
+        [300, 300],
+        [350, 250],
+        [300, 200],
+        [200, 300],
+      ];
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ pointerType: 'pen', clientX: pathPts[0][0], clientY: pathPts[0][1], timeStamp: 1000 }),
+          { x: pathPts[0][0], y: pathPts[0][1] }
+        );
+        for (let i = 1; i < pathPts.length; i++) {
+          store.current.handleBrushPointerMove(
+            fakePointerEvent({
+              pointerType: 'pen',
+              clientX: pathPts[i][0],
+              clientY: pathPts[i][1],
+              timeStamp: 1000 + i * 16,
+            })
+          );
+        }
+      });
+      await flushRaf();
+      act(() => {
+        store.current.handleBrushPointerUp(
+          fakePointerEvent({ pointerType: 'pen', clientX: 200, clientY: 300, timeStamp: 1100 })
+        );
+      });
+      expect(store.contours).toHaveLength(2); // outer contour + counter hole
     } finally {
       cleanup();
     }

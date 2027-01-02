@@ -400,4 +400,223 @@ describe('RadicalsDrawer & PlacementSelector collapsible controls', () => {
       host.remove();
     }
   });
+
+  it('sets aside aria-label and increases drawer width when dragging right with dockSide="left"', async () => {
+    const { useRadicalsResize } = await import('./useRadicalsResize');
+    localStorage.removeItem(STORAGE_KEYS.RADICALS_WIDTH.primary);
+
+    let hookApi!: ReturnType<typeof useRadicalsResize>;
+    function ResizeHarness() {
+      hookApi = useRadicalsResize({ dockSide: 'left' });
+      return (
+        <div
+          data-testid="handle"
+          onPointerDown={hookApi.handleResizeStart}
+          data-width={hookApi.drawerWidth}
+        />
+      );
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      act(() => {
+        root.render(
+          <ModalProvider>
+            <RadicalsDrawer
+              isOpen
+              dockSide="left"
+              onClose={() => {}}
+              onInsertRadical={() => {}}
+              currentContours={[]}
+              selectedChar=""
+              allGlyphs={{}}
+              theme="light"
+            />
+          </ModalProvider>
+        );
+      });
+      const aside = host.querySelector('aside');
+      expect(aside?.getAttribute('aria-label')).toBe('部首・フォントパーツ');
+
+      act(() => {
+        root.render(<ResizeHarness />);
+      });
+      const initialWidth = hookApi.drawerWidth;
+      const handle = host.querySelector('[data-testid="handle"]') as HTMLDivElement;
+
+      act(() => {
+        const downEvent = {
+          pointerId: 1,
+          clientX: 300,
+          currentTarget: handle,
+          preventDefault: () => {},
+          stopPropagation: () => {},
+        } as unknown as React.PointerEvent;
+        hookApi.handleResizeStart(downEvent);
+      });
+      act(() => {
+        const upEvent = new Event('pointerup') as PointerEvent;
+        Object.defineProperty(upEvent, 'pointerId', { value: 1 });
+        Object.defineProperty(upEvent, 'clientX', { value: 380 });
+        window.dispatchEvent(upEvent);
+      });
+      expect(hookApi.drawerWidth).toBe(initialWidth + 80);
+    } finally {
+      localStorage.removeItem(STORAGE_KEYS.RADICALS_WIDTH.primary);
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
 });
+
+describe('FontExtractionTab & useCustomPartsPersistence regression checks', () => {
+  it('avoids redundant immediate extraction on region click and passes previewCategory on insert', () => {
+    const onPerformExtraction = vi.fn();
+    const onInsertWithPlacement = vi.fn();
+    const sampleContours: PathContour[] = [
+      {
+        id: 'r1',
+        closed: true,
+        nodes: [
+          { id: 'n1', x: 100, y: 100, type: 'corner' },
+          { id: 'n2', x: 400, y: 100, type: 'corner' },
+          { id: 'n3', x: 400, y: 800, type: 'corner' },
+          { id: 'n4', x: 100, y: 800, type: 'corner' },
+        ],
+      },
+    ];
+
+    function Harness() {
+      const [region, setRegion] = useState<'full' | 'hen' | 'tsukuri' | 'kanmuri' | 'ashi'>('full');
+      return (
+        <FontExtractionTab
+          isLight
+          extractChar="木"
+          setExtractChar={() => {}}
+          extractFontFamily={RADICAL_FONT_OPTIONS[0].fontFamily}
+          setExtractFontFamily={() => {}}
+          extractWeight={500}
+          setExtractWeight={() => {}}
+          extractRegion={region}
+          setExtractRegion={setRegion}
+          extractSmoothing={0.5}
+          setExtractSmoothing={() => {}}
+          isExtracting={false}
+          extractedContours={sampleContours}
+          placement="auto"
+          categoryFilter="all"
+          setSelectedFontStyle={() => {}}
+          onPerformExtraction={onPerformExtraction}
+          onInsertWithPlacement={onInsertWithPlacement}
+          onSaveContoursAsPart={() => {}}
+        />
+      );
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      act(() => {
+        root.render(<Harness />);
+      });
+
+      const henBtn = Array.from(host.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '偏(左)'
+      ) as HTMLButtonElement;
+      act(() => {
+        henBtn.click();
+      });
+      expect(onPerformExtraction).not.toHaveBeenCalled();
+
+      const insertBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('キャンバス挿入')
+      ) as HTMLButtonElement;
+      act(() => {
+        insertBtn.click();
+      });
+      expect(onInsertWithPlacement).toHaveBeenCalledTimes(1);
+      expect(onInsertWithPlacement.mock.calls[0][1]).toBe('抽出_木_hen');
+      expect(onInsertWithPlacement.mock.calls[0][2]).toBe('hen');
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
+
+  it('ignores draft newPartName when overwriteExisting is true', async () => {
+    const { useCustomPartsPersistence } = await import('./useCustomPartsPersistence');
+    const customPartsStorage = await import('../../utils/customPartsStorage');
+    const saveSpy = vi
+      .spyOn(customPartsStorage, 'saveCustomParts')
+      .mockResolvedValue({ ok: true, fallbackSavedCount: 0, fallbackDroppedCount: 0 });
+    vi.spyOn(customPartsStorage, 'loadCustomParts').mockResolvedValue([
+      {
+        id: 'frame-1',
+        name: 'ターゲット枠',
+        category: 'hen',
+        contours: [],
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+
+    let hookApi!: ReturnType<typeof useCustomPartsPersistence>;
+    function PersistenceHarness() {
+      hookApi = useCustomPartsPersistence({
+        isOpen: true,
+        baselineY: 800,
+        unitsPerEm: 1000,
+        selectedFontStyle: RADICAL_FONT_OPTIONS[0],
+        showNotice: () => {},
+      });
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<PersistenceHarness />);
+      });
+
+      act(() => {
+        hookApi.setNewPartName('無関係な下書き名');
+      });
+
+      const sample: PathContour[] = [
+        {
+          id: 'c1',
+          closed: true,
+          nodes: [
+            { id: 'n1', x: 0, y: 0, type: 'corner' },
+            { id: 'n2', x: 100, y: 0, type: 'corner' },
+            { id: 'n3', x: 100, y: 100, type: 'corner' },
+          ],
+        },
+      ];
+
+      await act(async () => {
+        hookApi.handleSaveContoursAsPart(sample, 'ターゲット枠', { overwriteExisting: true });
+      });
+
+      expect(saveSpy).toHaveBeenCalled();
+      const savedParts = saveSpy.mock.calls[saveSpy.mock.calls.length - 1][0];
+      expect(savedParts.some((p) => p.name === '無関係な下書き名')).toBe(false);
+      expect(savedParts.find((p) => p.name === 'ターゲット枠')?.contours.length).toBe(1);
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
+});
+

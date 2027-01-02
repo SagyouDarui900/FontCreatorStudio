@@ -61,10 +61,10 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
     safeSlipIdx * linesPerSlip + linesPerSlip
   );
 
-  const paperBg = isLight ? 'bg-[#fcfbf7]' : 'bg-[#18201a]';
-  const paperBorder = isLight ? 'border-amber-900/20' : 'border-emerald-950/60';
+  const paperBg = isLight ? 'bg-[#fcfbf7]' : 'bg-[#18191a]';
+  const paperBorder = isLight ? 'border-amber-900/20' : 'border-stone-700/70';
   const textColor = isLight ? 'text-[#2a231b]' : 'text-[#f0f4f1]';
-  const gridBorder = isLight ? 'border-amber-900/15' : 'border-emerald-500/20';
+  const gridBorder = isLight ? 'border-amber-900/15' : 'border-stone-700/40';
 
   return (
     <div className="w-full flex flex-col items-center justify-start p-1 sm:p-6 select-none">
@@ -77,7 +77,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
         <div className="absolute bottom-2.5 sm:bottom-3 inset-x-6 sm:inset-x-8 h-px bg-gradient-to-r from-transparent via-amber-500/40 to-transparent pointer-events-none" />
 
         {/* Tanzaku Header Label */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-serif opacity-65 pb-4 border-b border-amber-900/10 dark:border-emerald-950/40 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-serif opacity-65 pb-4 border-b border-amber-900/10 dark:border-stone-800/70 shrink-0">
           <div className="truncate">『{title}』より</div>
           <div className="font-mono text-[11px] shrink-0">
             {isVertical ? '詩歌・短冊組版（縦書き）' : '詩歌・短冊組版（横書き）'}
@@ -95,7 +95,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                 type="button"
                 disabled={safeSlipIdx === 0}
                 onClick={() => setSlipIdx((v) => Math.max(0, v - 1))}
-                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-amber-900/20 dark:border-emerald-700/40 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-amber-900/20 dark:border-stone-700/60 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>前枚</span>
@@ -104,7 +104,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                 type="button"
                 disabled={safeSlipIdx >= totalSlips - 1}
                 onClick={() => setSlipIdx((v) => Math.min(totalSlips - 1, v + 1))}
-                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-amber-900/20 dark:border-emerald-700/40 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 rounded-md border border-amber-900/20 dark:border-stone-700/60 disabled:opacity-35 flex items-center gap-0.5 text-[11px] font-bold cursor-pointer"
               >
                 <span>次枚</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -303,7 +303,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
         </div>
 
         {/* Author Signature & Traditional Vermilion Seal (落款印) */}
-        <div className="pt-4 flex flex-wrap items-center justify-between gap-2 border-t border-amber-900/10 dark:border-emerald-950/40 font-serif shrink-0">
+        <div className="pt-4 flex flex-wrap items-center justify-between gap-2 border-t border-amber-900/10 dark:border-stone-800/70 font-serif shrink-0">
           <div className="flex items-center space-x-3">
             <span className="text-sm font-bold tracking-wider">{author} 詠</span>
             {/* Red Hanko Stamp */}

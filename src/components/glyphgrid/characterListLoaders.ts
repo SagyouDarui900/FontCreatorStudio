@@ -37,12 +37,20 @@ export function useCharacterListGroupData(
   const [isLazyLoading, setIsLazyLoading] = useState(false);
 
   const isKanjiGroup =
+    activeGroup === 'kyoiku' ||
+    activeGroup === 'grade1' ||
+    activeGroup === 'grade2' ||
+    activeGroup === 'grade3' ||
+    activeGroup === 'grade4' ||
+    activeGroup === 'grade5' ||
+    activeGroup === 'grade6' ||
     activeGroup === 'joyo' ||
     activeGroup === 'jinmeiyo' ||
     activeGroup === 'jis_1' ||
     activeGroup === 'jis_2' ||
     activeGroup === 'jis_3' ||
     activeGroup === 'jis_4' ||
+    activeGroup === 'compat_variants' ||
     activeGroup === 'radical';
 
   useEffect(() => {
